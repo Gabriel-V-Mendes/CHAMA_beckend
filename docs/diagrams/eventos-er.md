@@ -20,6 +20,7 @@ erDiagram
         uuid id PK
         uuid organizer_id FK
         varchar title
+        text description
         varchar category
         varchar modality
         varchar city
@@ -28,8 +29,11 @@ erDiagram
         varchar online_url
         timestamptz starts_at
         timestamptz ends_at
+        timestamptz registration_closes_at
         integer capacity
         varchar status
+        timestamptz created_at
+        timestamptz updated_at
         timestamptz deleted_at
     }
 
@@ -40,6 +44,8 @@ erDiagram
         varchar status
         timestamptz registered_at
         timestamptz cancelled_at
+        timestamptz created_at
+        timestamptz updated_at
     }
 
     USERS ||--o{ EVENTS : "organiza (role PARTNER/ADMIN)"

@@ -14,6 +14,9 @@ Este guia resume o papel de cada arquivo do repositório para acelerar o onboard
 | [`application-dev.properties`](../src/main/resources/application-dev.properties) | Defaults locais apenas para perfil `dev` (não usar chaves locais em produção). |
 | [`application-test.properties`](../src/main/resources/application-test.properties) | Configura banco em memória H2 no modo PostgreSQL + Flyway para testes rápidos e isolados. |
 | [`.env.example`](../.env.example) | Modelo seguro das variáveis de ambiente necessárias (nunca commitar `.env`). |
+| [`Dockerfile`](../Dockerfile) | Build multi-stage com JDK 25 / JRE 25, usuário não-root e healthcheck HTTP para reprodutibilidade do backend. |
+| [`.dockerignore`](../.dockerignore) | Exclui `.git`, `.env`, `target/` e arquivos locais do contexto de build Docker. |
+| [`docker-compose.yml`](../docker-compose.yml) | Orquestra o PostgreSQL 17 persistente (`postgres`) e o backend Spring Boot (`app`) prontos para qualquer colaborador subir com `docker compose up --build`. |
 | [`scripts/setup-fedora.sh`](../scripts/setup-fedora.sh) | Script idempotente para instalar JDK 25, Maven e inicializar PostgreSQL 18 com `scram-sha-256` no Fedora. |
 
 ---
@@ -25,23 +28,32 @@ Este guia resume o papel de cada arquivo do repositório para acelerar o onboard
 
 ### `core/security/`
 - [`RequestIdFilter.java`](../src/main/java/com/chama/backend/core/security/RequestIdFilter.java) — Filtro de mais alta precedência (`Ordered.HIGHEST_PRECEDENCE`) que lê/sanitiza `X-Request-Id` ou gera um ID `req_xxxxxxxx`, grava no `MDC` para logs e devolve no header de resposta.
-- [`AuthRateLimitFilter.java`](../src/main/java/com/chama/backend/core/security/AuthRateLimitFilter.java) — Filtro aplicado às requisições `POST /api/v1/auth/**` que limita requisições por IP em janelas de 60 segundos, devolvendo `429 RATE_LIMIT_EXCEEDED` ao exceder.
+- [`AuthRateLimitFilter.java`](../src/main/java/com/chama/backend/core/security/AuthRateLimitFilter.java) — Filtro aplicado à lista explícita de rotas públicas sensíveis (`POST /api/v1/users` e `/api/v1/auth/*`) com cap de 10k chaves, contagem atômica e `Retry-After` dinâmico (`429 RATE_LIMIT_EXCEEDED`).
 - [`JwtTokenService.java`](../src/main/java/com/chama/backend/core/security/JwtTokenService.java) — Emite Access Tokens JWT assinados com `HS256`, gera Refresh Tokens opacos com `SecureRandom` e calcula seu hash `SHA-256` hexadecimal.
-- [`SecurityConfig.java`](../src/main/java/com/chama/backend/core/security/SecurityConfig.java) — Configura `SecurityFilterChain` stateless, rotas públicas vs autenticadas, CORS, headers OWASP, handlers JSON para `401`/`403`, `BCryptPasswordEncoder`, `JwtEncoder`, `JwtDecoder` e conversão da claim `role` para `ROLE_*`.
+- [`JwtSubjectExtractor.java`](../src/main/java/com/chama/backend/core/security/JwtSubjectExtractor.java) — Extrai e valida o UUID do `sub` do JWT, convertendo tokens malformados em `401 INVALID_TOKEN`.
+- [`SecurityConfig.java`](../src/main/java/com/chama/backend/core/security/SecurityConfig.java) — Configura `SecurityFilterChain` stateless, rotas públicas vs autenticadas, CORS, headers OWASP, handlers JSON para `401`/`403`, `BCryptPasswordEncoder`, `JwtEncoder`, `JwtDecoder` (validando assinatura, expiração e claim `iss`) e conversão da claim `role` para `ROLE_*`.
+
+### `core/validation/`
+- [`MaxUtf8Bytes.java`](../src/main/java/com/chama/backend/core/validation/MaxUtf8Bytes.java) e [`MaxUtf8BytesValidator.java`](../src/main/java/com/chama/backend/core/validation/MaxUtf8BytesValidator.java) — Valida o limite de 72 bytes UTF-8 do BCrypt no Spring Security 7 (evitando erro `500` em senhas longas com acentos/emojis).
+- [`SafeHttpUrl.java`](../src/main/java/com/chama/backend/core/validation/SafeHttpUrl.java) e [`SafeHttpUrlValidator.java`](../src/main/java/com/chama/backend/core/validation/SafeHttpUrlValidator.java) — Garante URLs `http`/`https` com host público válido, bloqueando Stored XSS (`javascript:`, `data:`) e SSRF (`localhost`, faixas privadas/link-local).
 
 ### `core/exception/`
 - [`ApiErrorResponse.java`](../src/main/java/com/chama/backend/core/exception/ApiErrorResponse.java) — Records imutáveis do envelope padrão de erro (`error.code`, `message`, `details`, `request_id`).
-- [`AppException.java`](../src/main/java/com/chama/backend/core/exception/AppException.java) — Exceção base de domínio com métodos fábrica (`conflict`, `unauthorized`, `unprocessable`, `notFound`, `tooManyRequests`).
-- [`GlobalExceptionHandler.java`](../src/main/java/com/chama/backend/core/exception/GlobalExceptionHandler.java) — `@RestControllerAdvice` que converte erros de validação (`422`), JSON inválido/campos extras (`400`), `AppException`, `AccessDeniedException` (`403`) e exceções inesperadas (`500`) para `ApiErrorResponse` sem expor stack traces.
+- [`AppException.java`](../src/main/java/com/chama/backend/core/exception/AppException.java) — Exceção base de domínio (`serialVersionUID = 1L`) com métodos fábrica (`conflict`, `unauthorized`, `forbidden`, `unprocessable`, `notFound`, `tooManyRequests`).
+- [`DatabaseConstraintUtils.java`](../src/main/java/com/chama/backend/core/exception/DatabaseConstraintUtils.java) — Inspeciona SQLState `23505` / nome de constraint para mapear apenas violações reais de unicidade para `409`.
+- [`GlobalExceptionHandler.java`](../src/main/java/com/chama/backend/core/exception/GlobalExceptionHandler.java) — `@RestControllerAdvice` que converte erros de validação (`422`), JSON inválido/campos extras (`400`), `404`/`405`/`415`, `AppException`, `AccessDeniedException` (`403`) e exceções inesperadas (`500`) para `ApiErrorResponse` sem expor stack traces ou PII.
 
 ---
 
 ## 3. Módulo de Usuários (`src/main/java/com/chama/backend/modules/user/`)
 
 - [`UserRole.java`](../src/main/java/com/chama/backend/modules/user/model/UserRole.java) — Enum dos papéis (`STUDENT`, `PARTNER`, `ADMIN`) serializado em minúsculas (`student`, `partner`, `admin`).
-- [`User.java`](../src/main/java/com/chama/backend/modules/user/model/User.java) — Entidade JPA da tabela `users` (credenciais, papel, flag `is_active`, aceite legal `terms_version` / `terms_accepted_at`, timestamps de auditoria e `deleted_at`).
+- [`User.java`](../src/main/java/com/chama/backend/modules/user/model/User.java) — Entidade JPA da tabela `users` (nome, e-mail, hash BCrypt, bio, cidade, UF, papel, `xp_total`, `email_verified_at`, flag `is_active`, aceite legal `terms_version` / `terms_accepted_at`, timestamps de auditoria e `deleted_at`).
 - [`StudentProfile.java`](../src/main/java/com/chama/backend/modules/user/model/StudentProfile.java) — Entidade JPA da tabela `student_profiles` vinculada 1:1 a `User` (`full_name`, `birth_date`, `city`, `neighborhood`, `guardian_consent_at`).
 - [`UserRepository.java`](../src/main/java/com/chama/backend/modules/user/repository/UserRepository.java) e [`StudentProfileRepository.java`](../src/main/java/com/chama/backend/modules/user/repository/StudentProfileRepository.java) — Interfaces `JpaRepository` para consultas de usuários e perfis.
+- [`CreateUserRequest.java`](../src/main/java/com/chama/backend/modules/user/dto/CreateUserRequest.java) — DTO de entrada de `POST /api/v1/users` com Bean Validation e normalização de e-mail, texto e UF.
+- [`UserService.java`](../src/main/java/com/chama/backend/modules/user/service/UserService.java) — Regras de criação de usuário: bloqueio de `ADMIN` no cadastro público, unicidade de e-mail, hash BCrypt e inicialização de `xp_total = 0`.
+- [`UserController.java`](../src/main/java/com/chama/backend/modules/user/controller/UserController.java) — Expõe `POST /api/v1/users` retornando `204 No Content`.
 
 ---
 
@@ -114,8 +126,14 @@ Este guia resume o papel de cada arquivo do repositório para acelerar o onboard
 - [`V3__create_event_registrations.sql`](../src/main/resources/db/migration/V3__create_event_registrations.sql) —
   Cria `event_registrations` com `UNIQUE (event_id, user_id)` e `CHECK` de status.
 - [`U3__rollback_create_event_registrations.sql`](../docs/db/rollback/U3__rollback_create_event_registrations.sql) — Script manual de reversão da `V3`.
+- [`V4__add_user_profile_fields.sql`](../src/main/resources/db/migration/V4__add_user_profile_fields.sql) — Adiciona `full_name`, `bio`, `city`, `state_uf`, `xp_total` e `email_verified_at` em `users` e torna `terms_*` opcionais para o fluxo `/api/v1/users`.
+- [`U4__rollback_add_user_profile_fields.sql`](../docs/db/rollback/U4__rollback_add_user_profile_fields.sql) — Script manual de reversão da `V4`.
+- [`V5__security_and_integrity_hardening.sql`](../src/main/resources/db/migration/V5__security_and_integrity_hardening.sql) — Adiciona constraints de prazo de inscrição (`registration_closes_at <= starts_at`) e formato de UF em `events`, índice `idx_users_city` e índice composto `idx_event_registrations_event_status`.
+- [`U5__rollback_security_and_integrity_hardening.sql`](../docs/db/rollback/U5__rollback_security_and_integrity_hardening.sql) — Script manual de reversão da `V5`.
 - [`ChamaBackendApplicationTests.java`](../src/test/java/com/chama/backend/ChamaBackendApplicationTests.java) — Smoke test de carga completa do contexto Spring + Flyway + JPA + Security.
 - [`HealthControllerTest.java`](../src/test/java/com/chama/backend/modules/health/controller/HealthControllerTest.java) — Testa `/health/live`, `/health/ready` e `/api/health`.
+- [`UserServiceTest.java`](../src/test/java/com/chama/backend/modules/user/service/UserServiceTest.java) — Testes unitários (Mockito + BCrypt real) da criação de usuários (`STUDENT`/`PARTNER`, bloqueio de `ADMIN`, unicidade, `xp_total = 0`).
+- [`UserIntegrationTest.java`](../src/test/java/com/chama/backend/modules/user/controller/UserIntegrationTest.java) — Testes end-to-end de `POST /api/v1/users` (`204 No Content`), login subsequente em `/api/v1/auth/login`, `/me`, bloqueio de `ADMIN` (`422`), duplicidade (`409`), Mass Assignment (`400`) e rate limit (`429`).
 - [`AuthServiceTest.java`](../src/test/java/com/chama/backend/modules/auth/service/AuthServiceTest.java) — Testes unitários (Mockito + BCrypt real) de regras LGPD, menor de idade, e-mail duplicado e hash dummy.
 - [`AuthIntegrationTest.java`](../src/test/java/com/chama/backend/modules/auth/controller/AuthIntegrationTest.java) — Testes end-to-end HTTP via `MockMvc` cobrindo cadastro, login, `/me`, rotação e reuso de refresh token, logout, Mass Assignment (`400`), validação (`422`), falta de token (`401`) e rate limit (`429`).
 - [`EventServiceTest.java`](../src/test/java/com/chama/backend/modules/event/service/EventServiceTest.java) — Testes unitários (Mockito) de consistência localidade/modalidade, intervalo de datas e organizador inativo.

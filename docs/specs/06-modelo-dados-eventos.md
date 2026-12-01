@@ -50,11 +50,11 @@
   `COMPLETED`) — só eventos `PUBLISHED` aparecem na listagem pública
 - `created_at`, `updated_at`, `deleted_at`
 
-Constraints adicionais de consistência de localidade/modalidade:
+Constraints adicionais de consistência de localidade/modalidade e datas:
 - `chk_events_location_required_unless_online`: `modality = 'ONLINE' OR (city IS NOT NULL AND state_uf IS NOT NULL)`
 - `chk_events_url_required_unless_presencial`: `modality = 'PRESENCIAL' OR online_url IS NOT NULL`
-- `chk_events_state_uf_format`: `state_uf IS NULL OR state_uf ~ '^[A-Z]{2}$'` — garante sigla em
-  maiúsculas com 2 letras (normalização feita na aplicação antes de persistir)
+- `chk_events_state_uf_format` *(V5, portável PostgreSQL/H2)*: `state_uf IS NULL OR (CHAR_LENGTH(state_uf) = 2 AND state_uf = UPPER(state_uf))` — complementado pela lista oficial de 27 UFs brasileiras na Bean Validation.
+- `chk_events_registration_closes_before_start` *(V5)*: `registration_closes_at IS NULL OR registration_closes_at <= starts_at`.
 
 ### `event_registrations` (inscrições em eventos)
 - `id` (UUID, PK)
