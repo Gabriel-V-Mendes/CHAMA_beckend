@@ -1,6 +1,7 @@
 package com.chama.backend.modules.event.service;
 
 import com.chama.backend.core.exception.AppException;
+import com.chama.backend.core.exception.DatabaseConstraintUtils;
 import com.chama.backend.modules.event.dto.EventRegistrationResponse;
 import com.chama.backend.modules.event.model.Event;
 import com.chama.backend.modules.event.model.EventRegistration;
@@ -20,6 +21,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Regras de negócio de inscrição e cancelamento em eventos (Spec 06). */
 @Service
 public class EventRegistrationService {
 
@@ -47,6 +49,12 @@ public class EventRegistrationService {
 						.orElseThrow(
 								() -> AppException.unauthorized("INVALID_TOKEN", "Conta inativa ou indisponível."));
 
+		// Valida papel diretamente no banco (Spec 06) para impedir inscrições com JWT desatualizado.
+		if (user.getRole() != UserRole.STUDENT) {
+			throw AppException.forbidden(
+					"FORBIDDEN", "Apenas estudantes podem se inscrever em eventos.");
+		}
+
 		// Rascunhos são tratados como inexistentes para não revelar eventos ainda não publicados.
 		Event event =
 				eventRepository
@@ -55,20 +63,25 @@ public class EventRegistrationService {
 						.orElseThrow(() -> AppException.notFound("EVENT_NOT_FOUND", "Evento não encontrado."));
 
 		Instant now = Instant.now();
-		if (event.getStatus() != EventStatus.PUBLISHED || !now.isBefore(event.getRegistrationDeadline())) {
+		if (event.getStatus() != EventStatus.PUBLISHED
+				|| !now.isBefore(event.getRegistrationDeadline())
+				|| !now.isBefore(event.getStartsAt())) {
 			throw AppException.unprocessable(
 					"EVENT_REGISTRATION_CLOSED", "As inscrições para este evento estão encerradas.");
 		}
 
-		Optional<EventRegistration> existing = registrationRepository.findByEventIdAndUserId(eventId, userId);
+		Optional<EventRegistration> existing =
+				registrationRepository.findByEventIdAndUserId(eventId, userId);
 		if (existing.isPresent() && existing.get().getStatus() == RegistrationStatus.CONFIRMED) {
 			throw AppException.conflict("ALREADY_REGISTERED", "Você já está inscrito neste evento.");
 		}
 
 		if (event.getCapacity() != null) {
-			long confirmed = registrationRepository.countByEventIdAndStatus(eventId, RegistrationStatus.CONFIRMED);
+			long confirmed =
+					registrationRepository.countByEventIdAndStatus(eventId, RegistrationStatus.CONFIRMED);
 			if (confirmed >= event.getCapacity()) {
-				throw AppException.conflict("EVENT_FULL", "O evento atingiu o número máximo de participantes.");
+				throw AppException.conflict(
+						"EVENT_FULL", "O evento atingiu o número máximo de participantes.");
 			}
 		}
 
@@ -83,18 +96,25 @@ public class EventRegistrationService {
 		try {
 			registration = registrationRepository.saveAndFlush(registration);
 		} catch (DataIntegrityViolationException ex) {
-			// Rede de segurança: a UNIQUE (event_id, user_id) barra duplicatas mesmo fora do lock.
-			throw AppException.conflict("ALREADY_REGISTERED", "Você já está inscrito neste evento.");
+			// Rede de segurança: apenas violação de unicidade (SQLState 23505) vira 409 ALREADY_REGISTERED.
+			if (DatabaseConstraintUtils.isUniqueViolation(ex, "uq_event_registrations_event_user")) {
+				throw AppException.conflict("ALREADY_REGISTERED", "Você já está inscrito neste evento.");
+			}
+			throw ex;
 		}
 
-		log.info("Inscrição confirmada [registration_id={}, event_id={}, user_id={}]", registration.getId(), eventId, userId);
+		log.info(
+				"Inscrição confirmada [registration_id={}, event_id={}, user_id={}]",
+				registration.getId(),
+				eventId,
+				userId);
 		return new EventRegistrationResponse(
 				registration.getId(), eventId, registration.getStatus(), registration.getRegisteredAt());
 	}
 
 	/**
-	 * Quem não pode gerenciar a inscrição recebe 404, sem revelar que ela existe (BOLA/IDOR). O lock do
-	 * evento serializa o cancelamento com inscrições concorrentes.
+	 * Quem não pode gerenciar a inscrição recebe 404, sem revelar que ela existe (BOLA/IDOR). O lock
+	 * do evento serializa o cancelamento com inscrições concorrentes.
 	 */
 	@Transactional
 	public void cancel(UUID eventId, UUID registrationId, UUID callerId) {
@@ -105,7 +125,8 @@ public class EventRegistrationService {
 						.orElseThrow(
 								() -> AppException.unauthorized("INVALID_TOKEN", "Conta inativa ou indisponível."));
 
-		Event event = eventRepository.findActiveByIdForUpdate(eventId).orElseThrow(this::registrationNotFound);
+		Event event =
+				eventRepository.findActiveByIdForUpdate(eventId).orElseThrow(this::registrationNotFound);
 
 		EventRegistration registration =
 				registrationRepository
@@ -114,7 +135,8 @@ public class EventRegistrationService {
 						.orElseThrow(this::registrationNotFound);
 
 		if (registration.getStatus() == RegistrationStatus.CANCELLED) {
-			throw AppException.conflict("REGISTRATION_ALREADY_CANCELLED", "Esta inscrição já foi cancelada.");
+			throw AppException.conflict(
+					"REGISTRATION_ALREADY_CANCELLED", "Esta inscrição já foi cancelada.");
 		}
 
 		Instant now = Instant.now();
@@ -128,7 +150,10 @@ public class EventRegistrationService {
 		registrationRepository.saveAndFlush(registration);
 
 		log.info(
-				"Inscrição cancelada [registration_id={}, event_id={}, caller_id={}]", registrationId, eventId, callerId);
+				"Inscrição cancelada [registration_id={}, event_id={}, caller_id={}]",
+				registrationId,
+				eventId,
+				callerId);
 	}
 
 	private static boolean canManage(User caller, Event event, EventRegistration registration) {

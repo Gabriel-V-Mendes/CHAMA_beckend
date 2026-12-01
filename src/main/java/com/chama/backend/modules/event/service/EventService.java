@@ -10,14 +10,15 @@ import com.chama.backend.modules.event.model.EventStatus;
 import com.chama.backend.modules.event.repository.EventRepository;
 import com.chama.backend.modules.user.model.User;
 import com.chama.backend.modules.user.model.UserRole;
-import java.time.Instant;
 import com.chama.backend.modules.user.repository.UserRepository;
+import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Regras de negócio de criação e publicação de eventos (Spec 06). */
 @Service
 public class EventService {
 
@@ -36,13 +37,24 @@ public class EventService {
 
 	@Transactional
 	public EventResponse createEvent(CreateEventRequest request, UUID organizerId) {
-		log.info("Iniciando chamada de criação de evento para [event_title={}, organizer_id={}]", request.title(), organizerId);
+		// Evita logar texto livre controlado pelo cliente (request.title) para prevenir Log Injection (CWE-117).
+		log.info(
+				"Iniciando criação de evento [organizer_id={}, category={}, modality={}]",
+				organizerId,
+				request.category(),
+				request.modality());
 		User organizer =
 				userRepository
 						.findById(organizerId)
 						.filter(u -> u.isActive() && u.getDeletedAt() == null)
 						.orElseThrow(
 								() -> AppException.unauthorized("INVALID_TOKEN", "Conta inativa ou indisponível."));
+
+		// Valida papel diretamente no banco (Spec 06) para impedir escalação via JWT ainda não expirado.
+		if (organizer.getRole() != UserRole.PARTNER && organizer.getRole() != UserRole.ADMIN) {
+			throw AppException.forbidden(
+					"FORBIDDEN", "Apenas parceiros ou administradores podem criar eventos.");
+		}
 
 		validateLocationForModality(request);
 		validateDateRange(request);
@@ -55,8 +67,9 @@ public class EventService {
 	}
 
 	/**
-	 * Quem não é organizador nem ADMIN recebe 404, sem revelar que o rascunho existe (BOLA/IDOR). O
-	 * papel é lido do banco, não do token, para refletir alterações recentes de conta.
+	 * Quem não é organizador (com papel PARTNER) nem ADMIN recebe 404, sem revelar que o rascunho
+	 * existe (BOLA/IDOR). O papel é lido do banco, não do token, para refletir alterações recentes de
+	 * conta.
 	 */
 	@Transactional
 	public EventResponse publishEvent(UUID eventId, UUID callerId) {
@@ -67,10 +80,18 @@ public class EventService {
 						.orElseThrow(
 								() -> AppException.unauthorized("INVALID_TOKEN", "Conta inativa ou indisponível."));
 
+		if (caller.getRole() != UserRole.PARTNER && caller.getRole() != UserRole.ADMIN) {
+			throw AppException.forbidden(
+					"FORBIDDEN", "Apenas parceiros ou administradores podem publicar eventos.");
+		}
+
 		Event event =
 				eventRepository
 						.findActiveByIdForUpdate(eventId)
-						.filter(e -> caller.getRole() == UserRole.ADMIN || e.getOrganizer().getId().equals(callerId))
+						.filter(
+								e ->
+										caller.getRole() == UserRole.ADMIN
+												|| e.getOrganizer().getId().equals(callerId))
 						.orElseThrow(() -> AppException.notFound("EVENT_NOT_FOUND", "Evento não encontrado."));
 
 		if (event.getStatus() != EventStatus.DRAFT) {
@@ -109,6 +130,19 @@ public class EventService {
 		if (!request.endsAt().isAfter(request.startsAt())) {
 			throw AppException.unprocessable(
 					"EVENT_INVALID_DATE_RANGE", "A data/hora de término deve ser posterior à de início.");
+		}
+		if (request.registrationClosesAt() != null) {
+			Instant now = Instant.now();
+			if (!request.registrationClosesAt().isAfter(now)) {
+				throw AppException.unprocessable(
+						"EVENT_INVALID_DATE_RANGE",
+						"A data/hora de encerramento das inscrições deve estar no futuro.");
+			}
+			if (request.registrationClosesAt().isAfter(request.startsAt())) {
+				throw AppException.unprocessable(
+						"EVENT_INVALID_DATE_RANGE",
+						"A data/hora de encerramento das inscrições não pode ser posterior ao início do evento.");
+			}
 		}
 	}
 }

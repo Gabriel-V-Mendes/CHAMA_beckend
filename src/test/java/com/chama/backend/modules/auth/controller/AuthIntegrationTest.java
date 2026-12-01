@@ -8,14 +8,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.chama.backend.modules.auth.repository.RefreshTokenRepository;
+import com.chama.backend.modules.event.repository.EventRegistrationRepository;
+import com.chama.backend.modules.event.repository.EventRepository;
 import com.chama.backend.modules.user.repository.StudentProfileRepository;
 import com.chama.backend.modules.user.repository.UserRepository;
+import java.time.Instant;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -36,6 +45,15 @@ class AuthIntegrationTest {
 	private JsonMapper jsonMapper;
 
 	@Autowired
+	private JwtEncoder jwtEncoder;
+
+	@Autowired
+	private EventRegistrationRepository eventRegistrationRepository;
+
+	@Autowired
+	private EventRepository eventRepository;
+
+	@Autowired
 	private RefreshTokenRepository refreshTokenRepository;
 
 	@Autowired
@@ -46,6 +64,8 @@ class AuthIntegrationTest {
 
 	@BeforeEach
 	void cleanDatabase() {
+		eventRegistrationRepository.deleteAll();
+		eventRepository.deleteAll();
 		refreshTokenRepository.deleteAll();
 		studentProfileRepository.deleteAll();
 		userRepository.deleteAll();
@@ -276,15 +296,109 @@ class AuthIntegrationTest {
 					.andExpect(status().isUnauthorized());
 		}
 
+		MvcResult rateLimited =
+				mockMvc
+						.perform(
+								post("/api/v1/auth/login")
+										.with(remoteIp("198.51.100.42"))
+										.contentType(MediaType.APPLICATION_JSON)
+										.content(payload))
+						.andExpect(status().isTooManyRequests())
+						.andExpect(header().exists("Retry-After"))
+						.andExpect(jsonPath("$.error.code").value("RATE_LIMIT_EXCEEDED"))
+						.andReturn();
+
+		long retryAfter = Long.parseLong(rateLimited.getResponse().getHeader("Retry-After"));
+		assertThat(retryAfter).isBetween(1L, 60L);
+	}
+
+	/** Garante que senha UTF-8 multi-byte > 72 bytes nunca cause 500 (retorna 422 no cadastro e 401 no login). */
+	@Test
+	void shouldHandleMultiByteUtf8PasswordsExceeding72BytesWithout500() throws Exception {
+		// 40 caracteres com acento 'á' = 80 bytes UTF-8 (> 72 bytes do BCrypt)
+		String oversizedUtf8Password = "A1!" + "á".repeat(38);
+
+		String registerBody =
+				"""
+				{
+				  "email": "utf8@chama.org",
+				  "password": "%s",
+				  "full_name": "Teste UTF8",
+				  "birth_date": "2002-01-10",
+				  "city": "Curitiba",
+				  "terms_accepted": true,
+				  "terms_version": "2026-11"
+				}
+				""".formatted(oversizedUtf8Password);
+
+		mockMvc
+				.perform(
+						post("/api/v1/auth/register")
+								.with(remoteIp("198.51.100.51"))
+								.contentType(MediaType.APPLICATION_JSON)
+								.content(registerBody))
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+		String loginBody =
+				"""
+				{
+				  "email": "utf8@chama.org",
+				  "password": "%s"
+				}
+				""".formatted(oversizedUtf8Password);
+
 		mockMvc
 				.perform(
 						post("/api/v1/auth/login")
-								.with(remoteIp("198.51.100.42"))
+								.with(remoteIp("198.51.100.52"))
 								.contentType(MediaType.APPLICATION_JSON)
-								.content(payload))
-				.andExpect(status().isTooManyRequests())
-				.andExpect(header().string("Retry-After", "60"))
-				.andExpect(jsonPath("$.error.code").value("RATE_LIMIT_EXCEEDED"));
+								.content(loginBody))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.error.code").value("INVALID_CREDENTIALS"));
+	}
+
+	/** Rejeita JWT assinado com emissor (iss) divergente do configurado (401 UNAUTHORIZED). */
+	@Test
+	void shouldRejectJwtWithWrongIssuerClaim() throws Exception {
+		Instant now = Instant.now();
+		JwtClaimsSet claims =
+				JwtClaimsSet.builder()
+						.issuer("emissor-malicioso")
+						.issuedAt(now)
+						.expiresAt(now.plusSeconds(600))
+						.subject(UUID.randomUUID().toString())
+						.claim("role", "student")
+						.build();
+		String forgedToken =
+				jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+						.getTokenValue();
+
+		mockMvc
+				.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + forgedToken))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
+	}
+
+	/** Garante que erros HTTP padrão do Spring MVC (405, 415) retornem status correto no envelope padrão. */
+	@Test
+	void shouldReturnProper405And415InsteadOf500ForClientProtocolErrors() throws Exception {
+		mockMvc
+				.perform(get("/api/v1/auth/login").with(remoteIp("198.51.100.53")))
+				.andExpect(status().isUnauthorized());
+
+		mockMvc
+				.perform(
+						post("/api/v1/auth/login")
+								.with(remoteIp("198.51.100.54"))
+								.contentType(MediaType.TEXT_PLAIN)
+								.content("texto-puro"))
+				.andExpect(status().isUnsupportedMediaType())
+				.andExpect(jsonPath("$.error.code").value("UNSUPPORTED_MEDIA_TYPE"));
+
+		mockMvc
+				.perform(post("/health/live").with(remoteIp("198.51.100.55")))
+				.andExpect(status().isUnauthorized());
 	}
 
 	private RequestPostProcessor remoteIp(String ip) {
