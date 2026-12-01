@@ -67,7 +67,19 @@ Este guia resume o papel de cada arquivo do repositório para acelerar o onboard
 - [`Event.java`](../src/main/java/com/chama/backend/modules/event/model/Event.java) — Entidade JPA da
   tabela `events`; `city`/`state_uf` são colunas de texto simples (sem tabelas de localidade — Spec 06).
 - [`EventRepository.java`](../src/main/java/com/chama/backend/modules/event/repository/EventRepository.java)
-  — Interface `JpaRepository` de eventos.
+  — Interface `JpaRepository` de eventos; `findActiveByIdForUpdate` trava a linha (`FOR UPDATE`) para
+  o controle de capacidade.
+- [`RegistrationStatus.java`](../src/main/java/com/chama/backend/modules/event/model/RegistrationStatus.java)
+  e [`EventRegistration.java`](../src/main/java/com/chama/backend/modules/event/model/EventRegistration.java)
+  — Enum (`CONFIRMED`/`CANCELLED`) e entidade JPA da tabela `event_registrations`.
+- [`EventRegistrationRepository.java`](../src/main/java/com/chama/backend/modules/event/repository/EventRegistrationRepository.java)
+  — Busca inscrição por (evento, usuário) ou por (id, evento) e conta confirmadas por evento.
+- [`EventRegistrationResponse.java`](../src/main/java/com/chama/backend/modules/event/dto/EventRegistrationResponse.java)
+  — DTO de saída da inscrição.
+- [`EventRegistrationService.java`](../src/main/java/com/chama/backend/modules/event/service/EventRegistrationService.java)
+  — Implementa `register`: valida usuário ativo, evento publicado e no prazo, duplicidade e capacidade,
+  tudo numa transação com a linha do evento travada; e `cancel`: verifica posse (dono, organizador ou
+  ADMIN), status e início do evento, e marca a inscrição como cancelada sob o mesmo lock.
 - [`CreateEventRequest.java`](../src/main/java/com/chama/backend/modules/event/dto/CreateEventRequest.java)
   — DTO de entrada da criação de evento, com normalização de texto e UF na borda.
 - [`EventResponse.java`](../src/main/java/com/chama/backend/modules/event/dto/EventResponse.java) — DTO
@@ -77,9 +89,11 @@ Este guia resume o papel de cada arquivo do repositório para acelerar o onboard
   montagem de objetos (SRP).
 - [`EventService.java`](../src/main/java/com/chama/backend/modules/event/service/EventService.java) —
   Implementa `createEvent`, validando organizador ativo e consistência de localidade/link online por
-  modalidade e intervalo de datas.
+  modalidade e intervalo de datas. Implementa também `publishEvent` (`DRAFT` -> `PUBLISHED`, só dono ou `ADMIN`).
 - [`EventController.java`](../src/main/java/com/chama/backend/modules/event/controller/EventController.java)
-  — Expõe `POST /api/v1/events`, restrito a `PARTNER`/`ADMIN` via `@PreAuthorize`.
+  — Expõe `POST /api/v1/events` e `POST /api/v1/events/{event_id}/publish` (`PARTNER`/`ADMIN`) e
+  `POST /api/v1/events/{event_id}/registrations` (`STUDENT`) via `@PreAuthorize` e
+  `DELETE /api/v1/events/{event_id}/registrations/{registration_id}` (cancelamento; posse checada no serviço).
 
 ---
 
@@ -97,9 +111,15 @@ Este guia resume o papel de cada arquivo do repositório para acelerar o onboard
   Cria a tabela `events` (ainda sem `event_registrations`), com `CHECK`s de categoria, modalidade,
   status, datas e consistência de localidade/link online.
 - [`U2__rollback_create_events_schema.sql`](../docs/db/rollback/U2__rollback_create_events_schema.sql) — Script manual de reversão da `V2`.
+- [`V3__create_event_registrations.sql`](../src/main/resources/db/migration/V3__create_event_registrations.sql) —
+  Cria `event_registrations` com `UNIQUE (event_id, user_id)` e `CHECK` de status.
+- [`U3__rollback_create_event_registrations.sql`](../docs/db/rollback/U3__rollback_create_event_registrations.sql) — Script manual de reversão da `V3`.
 - [`ChamaBackendApplicationTests.java`](../src/test/java/com/chama/backend/ChamaBackendApplicationTests.java) — Smoke test de carga completa do contexto Spring + Flyway + JPA + Security.
 - [`HealthControllerTest.java`](../src/test/java/com/chama/backend/modules/health/controller/HealthControllerTest.java) — Testa `/health/live`, `/health/ready` e `/api/health`.
 - [`AuthServiceTest.java`](../src/test/java/com/chama/backend/modules/auth/service/AuthServiceTest.java) — Testes unitários (Mockito + BCrypt real) de regras LGPD, menor de idade, e-mail duplicado e hash dummy.
 - [`AuthIntegrationTest.java`](../src/test/java/com/chama/backend/modules/auth/controller/AuthIntegrationTest.java) — Testes end-to-end HTTP via `MockMvc` cobrindo cadastro, login, `/me`, rotação e reuso de refresh token, logout, Mass Assignment (`400`), validação (`422`), falta de token (`401`) e rate limit (`429`).
 - [`EventServiceTest.java`](../src/test/java/com/chama/backend/modules/event/service/EventServiceTest.java) — Testes unitários (Mockito) de consistência localidade/modalidade, intervalo de datas e organizador inativo.
+- [`EventRegistrationServiceTest.java`](../src/test/java/com/chama/backend/modules/event/service/EventRegistrationServiceTest.java) — Testes unitários (Mockito) de capacidade, reativação de inscrição cancelada, evento cancelado, usuário inativo e cancelamento (dono, IDOR, duplicado, evento iniciado).
+- [`EventPublishIntegrationTest.java`](../src/test/java/com/chama/backend/modules/event/controller/EventPublishIntegrationTest.java) — Testes end-to-end da publicação: fluxo criar -> publicar -> inscrever, `ADMIN` publica qualquer evento, regressão BOLA/IDOR entre parceiros (`404`), transição inválida e evento já iniciado (`422`), RBAC (`403`), falta de token (`401`) e cancelamento (dono/organizador/admin, IDOR `404`, duplicado `409`, vaga liberada e reinscrição).
+- [`EventRegistrationIntegrationTest.java`](../src/test/java/com/chama/backend/modules/event/controller/EventRegistrationIntegrationTest.java) — Testes end-to-end da inscrição: sucesso, duplicidade (`409`), lotação (`409`), concorrência sem overbooking, prazo (`422`), rascunho/inexistente (`404`), id inválido (`400`), RBAC (`403`) e falta de token (`401`).
 - [`EventIntegrationTest.java`](../src/test/java/com/chama/backend/modules/event/controller/EventIntegrationTest.java) — Testes end-to-end HTTP cobrindo criação por `PARTNER`/`ADMIN`, bloqueio de `STUDENT` (`403`), falta de token (`401`), validação (`422`) e Mass Assignment (`400`).

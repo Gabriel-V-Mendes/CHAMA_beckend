@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.chama.backend.core.security.JwtTokenService;
+import com.chama.backend.modules.event.repository.EventRegistrationRepository;
 import com.chama.backend.modules.event.repository.EventRepository;
 import com.chama.backend.modules.user.model.User;
 import com.chama.backend.modules.user.model.UserRole;
@@ -32,6 +33,9 @@ class EventIntegrationTest {
 	private EventRepository eventRepository;
 
 	@Autowired
+	private EventRegistrationRepository eventRegistrationRepository;
+
+	@Autowired
 	private UserRepository userRepository;
 
 	@Autowired
@@ -39,6 +43,7 @@ class EventIntegrationTest {
 
 	@BeforeEach
 	void cleanDatabase() {
+		eventRegistrationRepository.deleteAll();
 		eventRepository.deleteAll();
 		userRepository.deleteAll();
 	}

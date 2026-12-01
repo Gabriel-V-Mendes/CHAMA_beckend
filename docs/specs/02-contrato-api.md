@@ -40,6 +40,32 @@
     "capacity", "status", "created_at" }`
   - Erros de negócio: `422 EVENT_LOCATION_REQUIRED`, `422 EVENT_ONLINE_URL_REQUIRED`,
     `422 EVENT_INVALID_DATE_RANGE`, `403 FORBIDDEN` (papel sem permissão de organizar eventos).
+- `POST /api/v1/events/{event_id}/publish` (`200 OK`, autenticado — `PARTNER` dono do evento ou
+  `ADMIN`) — Muda o status de `draft` para `published`, abrindo o evento para inscrições. Sem corpo.
+  - Response: mesmo formato de `POST /api/v1/events`, com `"status": "published"`.
+  - Erros de negócio: `404 EVENT_NOT_FOUND` (inexistente, removido ou de outro organizador — BOLA/IDOR,
+    sem revelar que o rascunho existe), `422 EVENT_INVALID_STATUS_TRANSITION` (evento não está em
+    `draft`), `422 EVENT_ALREADY_STARTED` (`starts_at` já passou), `403 FORBIDDEN` (papel `student`).
+- `POST /api/v1/events/{event_id}/registrations` (`201 Created`, autenticado — `STUDENT`) — Inscreve o
+  usuário autenticado no evento. Sem corpo: o `user_id` vem sempre do token (nunca do payload).
+  - Response: `{ "id", "event_id", "status", "registered_at" }` — `status` sempre `confirmed`.
+  - Regras: evento precisa estar `published`, não removido, e dentro do prazo
+    (`registration_closes_at`, ou `starts_at` se nulo). Inscrição cancelada anteriormente é reativada.
+    Capacidade validada sob lock da linha do evento (sem overbooking em concorrência).
+  - Erros de negócio: `404 EVENT_NOT_FOUND` (inexistente, removido ou `draft`),
+    `422 EVENT_REGISTRATION_CLOSED` (prazo encerrado ou evento `cancelled`/`completed`),
+    `409 ALREADY_REGISTERED`, `409 EVENT_FULL`, `400 INVALID_PARAMETER` (`event_id` não é UUID),
+    `403 FORBIDDEN` (papel diferente de `student`).
+- `DELETE /api/v1/events/{event_id}/registrations/{registration_id}` (`204 No Content`, autenticado —
+  dono da inscrição, `PARTNER` organizador do evento ou `ADMIN`) — Cancela a inscrição, liberando a
+  vaga. A linha é mantida com `status = cancelled` e `cancelled_at` preenchido; uma nova inscrição do
+  mesmo usuário reativa essa mesma linha. Sem corpo.
+  - Regras: evento precisa estar `published`, não removido, e ainda não iniciado (`starts_at` no
+    futuro). Executado sob lock da linha do evento, como a inscrição.
+  - Erros de negócio: `404 REGISTRATION_NOT_FOUND` (inexistente, de outro evento, ou de outro usuário
+    sem ser organizador/admin — BOLA/IDOR, sem revelar a existência), `409 REGISTRATION_ALREADY_CANCELLED`,
+    `422 REGISTRATION_CANCELLATION_CLOSED` (evento já começou ou está `cancelled`/`completed`),
+    `400 INVALID_PARAMETER` (id não é UUID).
 
 ## 3. Paginação Padrão (Listagens)
 Query params: `?page=1&page_size=20` (máximo permitido: `page_size=100`).

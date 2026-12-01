@@ -14,8 +14,13 @@
   de `events` também precisar de localização — não é o caso hoje. Ver trade-off detalhado na seção 5.
 - **Criação de eventos:** restrita aos papéis `PARTNER` e `ADMIN` (validado na camada de serviço, não
   só no banco — ver regra BOLA/IDOR da [Spec 04](./04-seguranca-lgpd.md)).
-- **Inscrição:** automática e imediata (sem aprovação manual, sem lista de espera). Quando `capacity`
-  é atingida, novas inscrições são rejeitadas (`409 EVENT_FULL`).
+- **Publicação:** todo evento nasce `DRAFT`; o organizador (ou `ADMIN`) publica via
+  `POST /api/v1/events/{event_id}/publish`. Só `DRAFT` -> `PUBLISHED` é permitido, e apenas se
+  `starts_at` ainda não passou. Para outros usuários o rascunho responde `404` (BOLA/IDOR).
+- **Inscrição:** automática e imediata (sem aprovação manual, sem lista de espera), restrita ao papel
+  `STUDENT` e a eventos `PUBLISHED` dentro do prazo. Quando `capacity` é atingida, novas inscrições são
+  rejeitadas (`409 EVENT_FULL`). Implementada em `EventRegistrationService` /
+  `POST /api/v1/events/{event_id}/registrations`.
 - **Modalidade:** eventos podem ser `PRESENCIAL`, `ONLINE` ou `HIBRIDO`. `city`/`state_uf` só são
   obrigatórios quando há componente físico; link de acesso só é obrigatório quando há componente online.
 - Diagrama ER (tabelas): [`docs/diagrams/eventos-er.md`](../diagrams/eventos-er.md).
@@ -107,5 +112,11 @@ Constraints adicionais de consistência de localidade/modalidade:
 Implementada em [`V2__create_events_schema.sql`](../../src/main/resources/db/migration/V2__create_events_schema.sql),
 com rollback correspondente em
 [`docs/db/rollback/U2__rollback_create_events_schema.sql`](../db/rollback/U2__rollback_create_events_schema.sql).
-Cobre apenas `events` — `event_registrations` fica para uma migração `V3` futura, quando a feature de
-inscrição for implementada.
+`event_registrations` foi criada em
+[`V3__create_event_registrations.sql`](../../src/main/resources/db/migration/V3__create_event_registrations.sql),
+com rollback em
+[`docs/db/rollback/U3__rollback_create_event_registrations.sql`](../db/rollback/U3__rollback_create_event_registrations.sql).
+
+O lock de capacidade é feito por `EventRepository.findActiveByIdForUpdate` (`@Lock(PESSIMISTIC_WRITE)`
+→ `SELECT ... FOR UPDATE`), coberto pelo teste de regressão
+`EventRegistrationIntegrationTest#shouldNeverExceedCapacityUnderConcurrentRegistrations`.

@@ -15,6 +15,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 /** Intercepta exceções da API e devolve erros padronizados sem vazar stack trace ou PII. */
 @RestControllerAdvice
@@ -43,6 +44,16 @@ public class GlobalExceptionHandler {
 				"MALFORMED_REQUEST",
 				"Corpo da requisição inválido ou com campos não permitidos.",
 				List.of());
+	}
+
+	/** Trata parâmetros de rota/query com tipo inválido (ex.: id que não é UUID) retornando 400. */
+	@ExceptionHandler(MethodArgumentTypeMismatchException.class)
+	public ResponseEntity<ApiErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+		return buildResponse(
+				HttpStatus.BAD_REQUEST,
+				"INVALID_PARAMETER",
+				"Parâmetro da requisição em formato inválido.",
+				List.of(new FieldIssue(toSnakeCase(ex.getName()), "Formato inválido")));
 	}
 
 	/** Trata exceções de regra de negócio mapeando status e código controlado. */
