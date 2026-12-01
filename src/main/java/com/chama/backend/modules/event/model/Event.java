@@ -110,6 +110,14 @@ public class Event {
 		this.status = EventStatus.DRAFT;
 	}
 
+	public void publish() {
+		this.status = EventStatus.PUBLISHED;
+	}
+
+	public Instant getRegistrationDeadline() {
+		return registrationClosesAt != null ? registrationClosesAt : startsAt;
+	}
+
 	@PrePersist
 	void onCreate() {
 		Instant now = Instant.now();
