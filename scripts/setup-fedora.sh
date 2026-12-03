@@ -39,8 +39,10 @@ systemctl enable --now postgresql
 systemctl reload postgresql
 
 echo "[5/5] Criando usuário e banco de dados de desenvolvimento '${CHAMA_DB_NAME}'..."
-runuser -u postgres -- psql -v ON_ERROR_STOP=1 -v "db_password=${CHAMA_DB_PASSWORD}" <<SQL
-SELECT 'ok' AS pass_loaded FROM (SELECT set_config('chama.setup_password', :'db_password', false)) AS _p;
+# Usa dollar-quoting com tag aleatória via stdin para evitar expor a senha em argumentos CLI (ps aux).
+PASS_TAG="sf_$(openssl rand -hex 8)"
+runuser -u postgres -- psql -v ON_ERROR_STOP=1 <<SQL
+SELECT 'ok' AS pass_loaded FROM (SELECT set_config('chama.setup_password', \$${PASS_TAG}\$${CHAMA_DB_PASSWORD}\$${PASS_TAG}\$, false)) AS _p;
 
 DO \$\$
 DECLARE

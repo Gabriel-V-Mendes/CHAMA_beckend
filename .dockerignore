@@ -1,3 +1,8 @@
+# ==============================================================================
+# Exclusões do contexto de build Docker — CHAMA Backend
+# Impede vazamento de segredos (.env, chaves privadas), histórico Git e arquivos
+# de documentação/IDE para dentro das camadas da imagem de produção.
+# ==============================================================================
 .git
 .github
 .gitignore

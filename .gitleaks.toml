@@ -4,13 +4,20 @@ title = "CHAMA Backend — Configuração Gitleaks (DevSecOps)"
 useDefault = true
 
 [allowlist]
-description = "Permite apenas templates de exemplo e chaves dummy de desenvolvimento/teste"
+description = "Permite apenas templates de exemplo e valores dummy explicitamente prefixados para dev/teste"
 paths = [
+  # Templates versionados sem credenciais reais (apenas placeholders instrutivos)
   '''^\.env\.example$''',
   '''^\.env\.mcp\.example$''',
   '''^\.antigravity/mcp/\.env\.mcp\.example$''',
+  # Perfis isolados de desenvolvimento local e testes H2 em memória
   '''^src/main/resources/application-dev\.properties$''',
   '''^src/main/resources/application-test\.properties$''',
-  '''^src/test/''',
+  # Guia de documentação com string de conexão ilustrativa
   '''^docs/07-guia-antigravity\.md$''',
+]
+# Em testes Java, permite apenas valores sintéticos explícitos (nunca mascara segredos reais acidentais)
+regexes = [
+  '''chama-test-[a-z0-9-]+''',
+  '''chama-dev-[a-z0-9-]+''',
 ]
