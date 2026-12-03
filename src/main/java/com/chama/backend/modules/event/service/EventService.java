@@ -3,6 +3,7 @@ package com.chama.backend.modules.event.service;
 import com.chama.backend.core.exception.AppException;
 import com.chama.backend.modules.event.dto.CreateEventRequest;
 import com.chama.backend.modules.event.dto.EventResponse;
+import com.chama.backend.modules.event.dto.UpdateEventRequest;
 import com.chama.backend.modules.event.mapper.EventMapper;
 import com.chama.backend.modules.event.model.Event;
 import com.chama.backend.modules.event.model.EventModality;
@@ -110,16 +111,106 @@ public class EventService {
 		return eventMapper.toResponse(event);
 	}
 
+	/** Atualiza os detalhes de um evento ainda em rascunho (dono PARTNER ou ADMIN). */
+	@Transactional
+	public EventResponse updateEvent(UUID eventId, UpdateEventRequest request, UUID callerId) {
+		User caller = requireOrganizerOrAdmin(callerId, "atualizar");
+
+		Event event =
+				eventRepository
+						.findActiveByIdForUpdate(eventId)
+						.filter(
+								e ->
+										caller.getRole() == UserRole.ADMIN
+												|| e.getOrganizer().getId().equals(callerId))
+						.orElseThrow(() -> AppException.notFound("EVENT_NOT_FOUND", "Evento não encontrado."));
+
+		if (event.getStatus() != EventStatus.DRAFT) {
+			throw AppException.unprocessable(
+					"EVENT_NOT_EDITABLE", "Apenas eventos em rascunho podem ser editados.");
+		}
+
+		validateLocationForModality(request.modality(), request.city(), request.stateUf(), request.onlineUrl());
+		validateDateRange(request.startsAt(), request.endsAt(), request.registrationClosesAt());
+
+		event.updateDetails(
+				request.title(),
+				request.description(),
+				request.category(),
+				request.modality(),
+				EventMapper.normalizeCity(request.city()),
+				request.stateUf(),
+				request.address(),
+				request.onlineUrl(),
+				request.coverImageUrl(),
+				request.startsAt(),
+				request.endsAt(),
+				request.registrationClosesAt(),
+				request.capacity());
+		event = eventRepository.saveAndFlush(event);
+
+		log.info("Evento atualizado [event_id={}, caller_id={}]", eventId, callerId);
+		return eventMapper.toResponse(event);
+	}
+
+	/** Cancela um evento em rascunho ou publicado (dono PARTNER ou ADMIN). */
+	@Transactional
+	public EventResponse cancelEvent(UUID eventId, UUID callerId) {
+		User caller = requireOrganizerOrAdmin(callerId, "cancelar");
+
+		Event event =
+				eventRepository
+						.findActiveByIdForUpdate(eventId)
+						.filter(
+								e ->
+										caller.getRole() == UserRole.ADMIN
+												|| e.getOrganizer().getId().equals(callerId))
+						.orElseThrow(() -> AppException.notFound("EVENT_NOT_FOUND", "Evento não encontrado."));
+
+		if (event.getStatus() == EventStatus.CANCELLED || event.getStatus() == EventStatus.COMPLETED) {
+			throw AppException.unprocessable(
+					"EVENT_INVALID_STATUS_TRANSITION",
+					"Eventos já cancelados ou encerrados não podem ser cancelados.");
+		}
+
+		event.cancel();
+		event = eventRepository.saveAndFlush(event);
+
+		log.info("Evento cancelado [event_id={}, caller_id={}]", eventId, callerId);
+		return eventMapper.toResponse(event);
+	}
+
+	private User requireOrganizerOrAdmin(UUID callerId, String action) {
+		User caller =
+				userRepository
+						.findById(callerId)
+						.filter(u -> u.isActive() && u.getDeletedAt() == null)
+						.orElseThrow(
+								() -> AppException.unauthorized("INVALID_TOKEN", "Conta inativa ou indisponível."));
+
+		if (caller.getRole() != UserRole.PARTNER && caller.getRole() != UserRole.ADMIN) {
+			throw AppException.forbidden(
+					"FORBIDDEN", "Apenas parceiros ou administradores podem " + action + " eventos.");
+		}
+		return caller;
+	}
+
 	private void validateLocationForModality(CreateEventRequest request) {
-		boolean hasLocation = request.city() != null && request.stateUf() != null;
-		if (request.modality() != EventModality.ONLINE && !hasLocation) {
+		validateLocationForModality(
+				request.modality(), request.city(), request.stateUf(), request.onlineUrl());
+	}
+
+	private void validateLocationForModality(
+			EventModality modality, String city, String stateUf, String onlineUrl) {
+		boolean hasLocation = city != null && stateUf != null;
+		if (modality != EventModality.ONLINE && !hasLocation) {
 			throw AppException.unprocessable(
 					"EVENT_LOCATION_REQUIRED",
 					"Cidade e UF são obrigatórias para eventos presenciais ou híbridos.");
 		}
 
-		boolean hasOnlineUrl = request.onlineUrl() != null;
-		if (request.modality() != EventModality.PRESENCIAL && !hasOnlineUrl) {
+		boolean hasOnlineUrl = onlineUrl != null;
+		if (modality != EventModality.PRESENCIAL && !hasOnlineUrl) {
 			throw AppException.unprocessable(
 					"EVENT_ONLINE_URL_REQUIRED",
 					"Link de acesso é obrigatório para eventos online ou híbridos.");
@@ -127,18 +218,23 @@ public class EventService {
 	}
 
 	private void validateDateRange(CreateEventRequest request) {
-		if (!request.endsAt().isAfter(request.startsAt())) {
+		validateDateRange(request.startsAt(), request.endsAt(), request.registrationClosesAt());
+	}
+
+	private void validateDateRange(
+			Instant startsAt, Instant endsAt, Instant registrationClosesAt) {
+		if (!endsAt.isAfter(startsAt)) {
 			throw AppException.unprocessable(
 					"EVENT_INVALID_DATE_RANGE", "A data/hora de término deve ser posterior à de início.");
 		}
-		if (request.registrationClosesAt() != null) {
+		if (registrationClosesAt != null) {
 			Instant now = Instant.now();
-			if (!request.registrationClosesAt().isAfter(now)) {
+			if (!registrationClosesAt.isAfter(now)) {
 				throw AppException.unprocessable(
 						"EVENT_INVALID_DATE_RANGE",
 						"A data/hora de encerramento das inscrições deve estar no futuro.");
 			}
-			if (request.registrationClosesAt().isAfter(request.startsAt())) {
+			if (registrationClosesAt.isAfter(startsAt)) {
 				throw AppException.unprocessable(
 						"EVENT_INVALID_DATE_RANGE",
 						"A data/hora de encerramento das inscrições não pode ser posterior ao início do evento.");

@@ -17,6 +17,7 @@ Armazena credenciais, dados básicos de perfil, gamificação, papel de acesso e
 - `bio` (TEXT, NULLABLE) — *biografia opcional do usuário (V4)*
 - `city` (VARCHAR(100), NULLABLE) — *cidade opcional do usuário (V4)*
 - `state_uf` (VARCHAR(2), NULLABLE) — *sigla UF de 2 letras opcional (V4)*
+- `avatar_url` (VARCHAR(500), NULLABLE) — *URL pública do avatar do usuário (V6)*
 - `role` (VARCHAR(20), CHECK IN `STUDENT`, `PARTNER`, `ADMIN`)
 - `xp_total` (BIGINT, NOT NULL, DEFAULT 0, CHECK >= 0) — *pontuação acumulada de gamificação (V4)*
 - `email_verified_at` (TIMESTAMPTZ, NULLABLE) — *timestamp de verificação do e-mail (V4)*
@@ -45,9 +46,18 @@ Armazena exclusivamente o hash SHA-256 dos refresh tokens emitidos para suporte 
 - `revoked_at` (TIMESTAMPTZ, NULLABLE)
 - `created_at` (TIMESTAMPTZ, NOT NULL)
 
+### Entidades das Páginas do Front-end (V6 & V7)
+- `contact_messages` — Mensagens enviadas pelo formulário público da página `/contato`, com aceite de privacidade obrigatório (`privacy_accepted = TRUE`) e fluxo de triagem (`NEW`, `IN_REVIEW`, `RESOLVED`, `ARCHIVED`).
+- `quizzes`, `quiz_tracks`, `quiz_questions`, `quiz_options`, `quiz_attempts` — Catálogo de quizzes interativos (`KNOWLEDGE` e `CAREER`) da página `/quizzes`, com suporte a tentativas anônimas (LGPD) ou autenticadas com recompensa única de XP.
+- `stories` — Depoimentos publicados na página inicial `/` (soft delete via `deleted_at`).
+- `partners` — Parceiros institucionais exibidos no rodapé da Home `/` (soft delete via `deleted_at`).
+- `support_resources` — Guias rápidos e materiais de apoio da página `/apoio` (soft delete via `deleted_at`).
+- `faq_items` — Perguntas frequentes publicadas na página `/faq` com categorização (soft delete via `deleted_at`).
+- `legal_documents` — Versões dos Termos de Compromisso e Política de Privacidade (`/privacidade` e `/termos`), alinhadas a `users.terms_version`.
+
 ### Entidades Futuras Planejadas
 - `schools` — Escolas públicas e instituições comunitárias parceiras.
-- `opportunities` — Cursos, bolsas, mentorias, eventos e vagas de tecnologia.
+- `opportunities` — Cursos, bolsas, mentorias e vagas de tecnologia.
 - `applications` — Inscrições/interesses dos estudantes nas oportunidades.
 
 ## 3. Índices e Migrações

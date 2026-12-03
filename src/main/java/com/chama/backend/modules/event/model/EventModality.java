@@ -1,6 +1,7 @@
 package com.chama.backend.modules.event.model;
 
 import com.fasterxml.jackson.annotation.JsonValue;
+import java.util.Locale;
 
 public enum EventModality {
 	PRESENCIAL("presencial"),
@@ -16,5 +17,19 @@ public enum EventModality {
 	@JsonValue
 	public String getValue() {
 		return value;
+	}
+
+	/** Converte texto para EventModality de forma insensível a caixa. */
+	public static EventModality fromValue(String raw) {
+		if (raw == null || raw.isBlank()) {
+			throw new IllegalArgumentException("Modalidade inválida");
+		}
+		String normalized = raw.trim().toLowerCase(Locale.ROOT);
+		for (EventModality modality : values()) {
+			if (modality.value.equals(normalized) || modality.name().equalsIgnoreCase(normalized)) {
+				return modality;
+			}
+		}
+		throw new IllegalArgumentException("Modalidade desconhecida: " + raw);
 	}
 }

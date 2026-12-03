@@ -91,14 +91,28 @@ public class SecurityConfig {
 												"/api/v1/auth/register",
 												"/api/v1/auth/login",
 												"/api/v1/auth/refresh",
-												"/api/v1/auth/logout")
+												"/api/v1/auth/logout",
+												"/api/v1/contact-messages",
+												"/api/v1/quizzes/*/attempts")
 										.permitAll()
+										.requestMatchers(HttpMethod.GET, "/api/v1/events/managed")
+										.authenticated()
 										.requestMatchers(
 												HttpMethod.GET,
 												"/health/live",
 												"/health/ready",
 												"/api/health",
-												"/actuator/health")
+												"/actuator/health",
+												"/api/v1/events",
+												"/api/v1/events/*",
+												"/api/v1/quizzes",
+												"/api/v1/quizzes/*",
+												"/api/v1/stories",
+												"/api/v1/partners",
+												"/api/v1/impact-metrics",
+												"/api/v1/support-resources",
+												"/api/v1/faqs",
+												"/api/v1/legal-documents/current")
 										.permitAll()
 										.anyRequest()
 										.authenticated())

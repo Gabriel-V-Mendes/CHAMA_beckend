@@ -40,7 +40,12 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 					"/api/v1/auth/register",
 					"/api/v1/auth/login",
 					"/api/v1/auth/refresh",
-					"/api/v1/auth/logout");
+					"/api/v1/auth/logout",
+					"/api/v1/contact-messages");
+
+	private static final String QUIZ_ATTEMPTS_BUCKET = "/api/v1/quizzes/*/attempts";
+	private static final String QUIZ_PATH_PREFIX = "/api/v1/quizzes/";
+	private static final String QUIZ_ATTEMPTS_SUFFIX = "/attempts";
 
 	private final int maxRequestsPerMinute;
 	private final JsonMapper jsonMapper;
@@ -57,8 +62,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 		if (!HttpMethod.POST.matches(request.getMethod())) {
 			return true;
 		}
-		String path = request.getRequestURI();
-		return path == null || !PROTECTED_POST_PATHS.contains(path);
+		return resolveRateLimitBucket(request.getRequestURI()) == null;
 	}
 
 	@Override
@@ -68,14 +72,18 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 		long nowEpochSecond = Instant.now().getEpochSecond();
 		cleanupExpiredEntriesIfNeeded(nowEpochSecond);
 
-		String path = request.getRequestURI();
-		String key = resolveClientIp(request) + ":" + path;
+		String bucket = resolveRateLimitBucket(request.getRequestURI());
+		if (bucket == null) {
+			filterChain.doFilter(request, response);
+			return;
+		}
+		String key = resolveClientIp(request) + ":" + bucket;
 
 		// Proteção fail-closed contra exaustão de heap sob DDoS distribuído por milhares de IPs.
 		if (!counters.containsKey(key) && counters.size() >= MAX_TRACKED_KEYS) {
 			evictExpiredEntries(nowEpochSecond);
 			if (counters.size() >= MAX_TRACKED_KEYS) {
-				log.warn("Rate limit saturado por volume extremo de IPs [path={}]", path);
+				log.warn("Rate limit saturado por volume extremo de IPs [path={}]", bucket);
 				writeTooManyRequests(response, WINDOW_SECONDS);
 				return;
 			}
@@ -100,12 +108,31 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 
 		if (observedCount[0] > maxRequestsPerMinute) {
 			long retryAfterSeconds = Math.max(1L, WINDOW_SECONDS - (nowEpochSecond - windowStart[0]));
-			log.warn("Rate limit excedido [path={}, retry_after_s={}]", path, retryAfterSeconds);
+			log.warn("Rate limit excedido [path={}, retry_after_s={}]", bucket, retryAfterSeconds);
 			writeTooManyRequests(response, retryAfterSeconds);
 			return;
 		}
 
 		filterChain.doFilter(request, response);
+	}
+
+	private String resolveRateLimitBucket(String path) {
+		if (path == null) {
+			return null;
+		}
+		if (PROTECTED_POST_PATHS.contains(path)) {
+			return path;
+		}
+		if (path.startsWith(QUIZ_PATH_PREFIX)
+				&& path.endsWith(QUIZ_ATTEMPTS_SUFFIX)
+				&& path.length() > QUIZ_PATH_PREFIX.length() + QUIZ_ATTEMPTS_SUFFIX.length()) {
+			String slug =
+					path.substring(QUIZ_PATH_PREFIX.length(), path.length() - QUIZ_ATTEMPTS_SUFFIX.length());
+			if (!slug.contains("/")) {
+				return QUIZ_ATTEMPTS_BUCKET;
+			}
+		}
+		return null;
 	}
 
 	private void writeTooManyRequests(HttpServletResponse response, long retryAfterSeconds)
