@@ -55,10 +55,13 @@ Armazena exclusivamente o hash SHA-256 dos refresh tokens emitidos para suporte 
 - `faq_items` — Perguntas frequentes publicadas na página `/faq` com categorização (soft delete via `deleted_at`).
 - `legal_documents` — Versões dos Termos de Compromisso e Política de Privacidade (`/privacidade` e `/termos`), alinhadas a `users.terms_version`.
 
+### Entidades de Empresas Parceiras e Oportunidades (V8 — Spec 07)
+- `partner_companies` — Perfil de empresas parceiras com CNPJ cifrado em AES-256-GCM (`cnpj_encrypted`), índice cego HMAC-SHA256 (`cnpj_hash`), e-mail corporativo cifrado, logo, descrições, ramo, redes sociais e status de moderação (`PENDING_REVIEW`, `APPROVED`, `SUSPENDED`).
+- `partner_opportunities` — Oportunidades promovidas por empresas parceiras nos tipos `COURSE` (`curso`), `EVENT` (`evento`) e `JOB` (`vaga_trabalho`).
+
 ### Entidades Futuras Planejadas
 - `schools` — Escolas públicas e instituições comunitárias parceiras.
-- `opportunities` — Cursos, bolsas, mentorias e vagas de tecnologia.
-- `applications` — Inscrições/interesses dos estudantes nas oportunidades.
+- `applications` — Candidaturas/interesses registrados na plataforma para oportunidades.
 
 ## 3. Índices e Migrações
 - Criar índices explícitos em todas as chaves estrangeiras (`FK`) e colunas usadas em filtros (`role`, `city`, `expires_at`).

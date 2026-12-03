@@ -38,6 +38,8 @@ services:
       DB_USERNAME: ${DB_USERNAME:-Mendes}
       DB_PASSWORD: ${DB_PASSWORD:-chama_dev_local_2026}
       JWT_SECRET: ${JWT_SECRET:-chama-dev-secret-local-only-change-in-prod-min-32-chars}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:-chama-dev-aes256-key-local-only-change-in-prod-32bytes}
+      DATA_HASH_PEPPER: ${DATA_HASH_PEPPER:-chama-dev-hmac-pepper-local-only-change-in-prod-32bytes}
       JWT_ISSUER: ${JWT_ISSUER:-chama-backend}
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
       JWT_REFRESH_TTL_SECONDS: ${JWT_REFRESH_TTL_SECONDS:-604800}

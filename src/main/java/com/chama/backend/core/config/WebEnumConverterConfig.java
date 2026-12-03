@@ -1,5 +1,8 @@
 package com.chama.backend.core.config;
 
+import com.chama.backend.modules.company.model.CompanyVerificationStatus;
+import com.chama.backend.modules.company.model.OpportunityStatus;
+import com.chama.backend.modules.company.model.OpportunityType;
 import com.chama.backend.modules.contact.model.ContactMessageStatus;
 import com.chama.backend.modules.contact.model.ContactSubject;
 import com.chama.backend.modules.event.model.EventCategory;
@@ -18,5 +21,9 @@ public class WebEnumConverterConfig implements WebMvcConfigurer {
 		registry.addConverter(String.class, EventModality.class, EventModality::fromValue);
 		registry.addConverter(String.class, ContactSubject.class, ContactSubject::fromValue);
 		registry.addConverter(String.class, ContactMessageStatus.class, ContactMessageStatus::fromValue);
+		registry.addConverter(String.class, OpportunityType.class, OpportunityType::fromValue);
+		registry.addConverter(String.class, OpportunityStatus.class, OpportunityStatus::fromValue);
+		registry.addConverter(
+				String.class, CompanyVerificationStatus.class, CompanyVerificationStatus::fromValue);
 	}
 }

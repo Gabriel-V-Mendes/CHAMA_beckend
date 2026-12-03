@@ -111,6 +111,9 @@
 - `GET /api/v1/faqs` (`200 OK`, público, paginado, filtro `?category=`) / `POST /api/v1/faqs` (`201`, `ADMIN`) / `DELETE /api/v1/faqs/{faq_id}` (`204`, `ADMIN`) — Perguntas frequentes de `/faq`.
 - `GET /api/v1/legal-documents/current` (`200 OK`, público) — Versão vigente dos Termos de Compromisso e Política de Privacidade (`/privacidade` e `/termos`).
 
+### Endpoints de Empresas Parceiras e Oportunidades (Spec 07)
+- Contrato detalhado em [Spec 07 — Empresas Parceiras, Oportunidades e Hardening de Dados](./07-empresas-parceiras-e-oportunidades.md) cobrindo `/api/v1/partner-companies/**` e `/api/v1/opportunities/**`.
+
 ## 3. Paginação Padrão (Listagens)
 Query params: `?page=1&page_size=20` (máximo permitido: `page_size=100`).
 

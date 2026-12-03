@@ -19,6 +19,14 @@ public record AppSecurityProperties(
 		@Size(min = 32, message = "JWT_SECRET deve ter no mínimo 32 caracteres (256 bits)")
 		String jwtSecret,
 
+		@NotBlank(message = "DATA_ENCRYPTION_KEY é obrigatória")
+		@Size(min = 32, message = "DATA_ENCRYPTION_KEY deve ter no mínimo 32 caracteres (256 bits)")
+		String dataEncryptionKey,
+
+		@NotBlank(message = "DATA_HASH_PEPPER é obrigatório")
+		@Size(min = 32, message = "DATA_HASH_PEPPER deve ter no mínimo 32 caracteres (256 bits)")
+		String dataHashPepper,
+
 		@NotBlank
 		String jwtIssuer,
 
@@ -40,8 +48,31 @@ public record AppSecurityProperties(
 	/** Garante que JWT_SECRET tenha ao menos 32 bytes reais após trim (evita chaves preenchidas por espaços). */
 	@AssertTrue(message = "JWT_SECRET deve possuir ao menos 32 bytes úteis (256 bits)")
 	public boolean isJwtSecretEntropySufficient() {
-		return jwtSecret != null
-				&& jwtSecret.trim().getBytes(StandardCharsets.UTF_8).length >= 32;
+		return hasAtLeast32UsefulBytes(jwtSecret);
+	}
+
+	/** Garante entropia mínima para a chave de criptografia em repouso (AES-256-GCM). */
+	@AssertTrue(message = "DATA_ENCRYPTION_KEY deve possuir ao menos 32 bytes úteis (256 bits)")
+	public boolean isDataEncryptionKeyEntropySufficient() {
+		return hasAtLeast32UsefulBytes(dataEncryptionKey);
+	}
+
+	/** Garante entropia mínima para o pepper de índices cegos (HMAC-SHA256). */
+	@AssertTrue(message = "DATA_HASH_PEPPER deve possuir ao menos 32 bytes úteis (256 bits)")
+	public boolean isDataHashPepperEntropySufficient() {
+		return hasAtLeast32UsefulBytes(dataHashPepper);
+	}
+
+	/** Garante separação criptográfica entre chaves de propósito distinto (NIST SP 800-57). */
+	@AssertTrue(message = "JWT_SECRET, DATA_ENCRYPTION_KEY e DATA_HASH_PEPPER devem ser chaves distintas")
+	public boolean areCryptographicKeysDistinct() {
+		if (jwtSecret == null || dataEncryptionKey == null || dataHashPepper == null) {
+			return false;
+		}
+		String jwt = jwtSecret.trim();
+		String enc = dataEncryptionKey.trim();
+		String pep = dataHashPepper.trim();
+		return !jwt.equals(enc) && !jwt.equals(pep) && !enc.equals(pep);
 	}
 
 	/** Garante conformidade com Spec 04: CORS nunca deve liberar curinga '*'. */
@@ -49,5 +80,9 @@ public record AppSecurityProperties(
 	public boolean isCorsExplicitOriginsOnly() {
 		return corsAllowedOrigins != null
 				&& corsAllowedOrigins.stream().noneMatch(origin -> origin != null && "*".equals(origin.trim()));
+	}
+
+	private boolean hasAtLeast32UsefulBytes(String value) {
+		return value != null && value.trim().getBytes(StandardCharsets.UTF_8).length >= 32;
 	}
 }

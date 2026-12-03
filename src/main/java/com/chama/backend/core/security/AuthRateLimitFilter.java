@@ -41,7 +41,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 					"/api/v1/auth/login",
 					"/api/v1/auth/refresh",
 					"/api/v1/auth/logout",
-					"/api/v1/contact-messages");
+					"/api/v1/contact-messages",
+					"/api/v1/partner-companies/register");
 
 	private static final String QUIZ_ATTEMPTS_BUCKET = "/api/v1/quizzes/*/attempts";
 	private static final String QUIZ_PATH_PREFIX = "/api/v1/quizzes/";
