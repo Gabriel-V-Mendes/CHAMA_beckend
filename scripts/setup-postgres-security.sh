@@ -76,9 +76,9 @@ if [[ "${MODE}" == "docker" ]]; then
 fi
 
 SQL_PAYLOAD="$(cat <<SQL
--- Carrega senhas em configuração transacional parametrizada (sem interpolação direta em string SQL)
-SELECT set_config('chama.app_password', :'db_password', false);
-SELECT set_config('chama.mcp_password', :'mcp_password', false);
+-- Carrega senhas em configuração parametrizada sem imprimir o valor em stdout
+SELECT 'ok' AS app_pass_loaded FROM (SELECT set_config('chama.app_password', :'db_password', false)) AS _a;
+SELECT 'ok' AS mcp_pass_loaded FROM (SELECT set_config('chama.mcp_password', :'mcp_password', false)) AS _m;
 
 -- 1. Role da aplicação (menor privilégio: sem SUPERUSER em modo nativo; preserva superuser se for bootstrap do container)
 DO \$\$

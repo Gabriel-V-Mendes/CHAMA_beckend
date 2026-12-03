@@ -40,7 +40,7 @@ systemctl reload postgresql
 
 echo "[5/5] Criando usuário e banco de dados de desenvolvimento '${CHAMA_DB_NAME}'..."
 runuser -u postgres -- psql -v ON_ERROR_STOP=1 -v "db_password=${CHAMA_DB_PASSWORD}" <<SQL
-SELECT set_config('chama.setup_password', :'db_password', false);
+SELECT 'ok' AS pass_loaded FROM (SELECT set_config('chama.setup_password', :'db_password', false)) AS _p;
 
 DO \$\$
 DECLARE
