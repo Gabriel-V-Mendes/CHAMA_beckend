@@ -16,6 +16,7 @@ import com.chama.backend.modules.auth.dto.RefreshTokenRequest;
 import com.chama.backend.modules.auth.dto.RegisterRequest;
 import com.chama.backend.modules.auth.model.RefreshToken;
 import com.chama.backend.modules.auth.repository.RefreshTokenRepository;
+import com.chama.backend.modules.content.repository.LegalDocumentRepository;
 import com.chama.backend.modules.user.model.StudentProfile;
 import com.chama.backend.modules.user.model.User;
 import com.chama.backend.modules.user.model.UserRole;
@@ -51,6 +52,9 @@ class AuthServiceTest {
 	private RefreshTokenRepository refreshTokenRepository;
 
 	@Mock
+	private LegalDocumentRepository legalDocumentRepository;
+
+	@Mock
 	private JwtTokenService jwtTokenService;
 
 	@Spy
@@ -65,6 +69,7 @@ class AuthServiceTest {
 						userRepository,
 						studentProfileRepository,
 						refreshTokenRepository,
+						legalDocumentRepository,
 						passwordEncoder,
 						jwtTokenService);
 	}

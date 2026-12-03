@@ -54,6 +54,7 @@ public class ContentController {
 		return ResponseEntity.ok(contentService.listStories(page, pageSize));
 	}
 
+	/** Cadastra um novo depoimento de estudante na Home (restrito a ADMIN). */
 	@PostMapping("/stories")
 	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<StoryResponse> createStory(
@@ -63,6 +64,7 @@ public class ContentController {
 				.body(contentService.createStory(request, callerId));
 	}
 
+	/** Remove logicamente um depoimento da Home (restrito a ADMIN). */
 	@DeleteMapping("/stories/{storyId}")
 	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<Void> deleteStory(
@@ -80,6 +82,7 @@ public class ContentController {
 		return ResponseEntity.ok(contentService.listPartners(page, pageSize));
 	}
 
+	/** Cadastra um novo parceiro institucional na Home (restrito a ADMIN). */
 	@PostMapping("/partners")
 	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<PartnerResponse> createPartner(
@@ -89,6 +92,7 @@ public class ContentController {
 				.body(contentService.createPartner(request, callerId));
 	}
 
+	/** Remove logicamente um parceiro institucional da Home (restrito a ADMIN). */
 	@DeleteMapping("/partners/{partnerId}")
 	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<Void> deletePartner(
@@ -106,6 +110,7 @@ public class ContentController {
 		return ResponseEntity.ok(contentService.listSupportResources(page, pageSize));
 	}
 
+	/** Cadastra um novo guia rápido de apoio em /apoio (restrito a ADMIN). */
 	@PostMapping("/support-resources")
 	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<SupportResourceResponse> createSupportResource(
@@ -115,6 +120,7 @@ public class ContentController {
 				.body(contentService.createSupportResource(request, callerId));
 	}
 
+	/** Remove logicamente um guia rápido de apoio (restrito a ADMIN). */
 	@DeleteMapping("/support-resources/{resourceId}")
 	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<Void> deleteSupportResource(
@@ -133,6 +139,7 @@ public class ContentController {
 		return ResponseEntity.ok(contentService.listFaqs(category, page, pageSize));
 	}
 
+	/** Cadastra uma nova pergunta frequente em /faq (restrito a ADMIN). */
 	@PostMapping("/faqs")
 	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<FaqItemResponse> createFaq(
@@ -142,6 +149,7 @@ public class ContentController {
 				.body(contentService.createFaq(request, callerId));
 	}
 
+	/** Remove logicamente uma pergunta frequente (restrito a ADMIN). */
 	@DeleteMapping("/faqs/{faqId}")
 	@PreAuthorize("hasRole('ADMIN')")
 	public ResponseEntity<Void> deleteFaq(

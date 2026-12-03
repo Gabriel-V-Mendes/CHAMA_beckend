@@ -7,6 +7,7 @@ import com.chama.backend.modules.contact.model.ContactMessageStatus;
 import com.chama.backend.modules.contact.model.ContactSubject;
 import com.chama.backend.modules.event.model.EventCategory;
 import com.chama.backend.modules.event.model.EventModality;
+import com.chama.backend.modules.user.model.UserRole;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.format.FormatterRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -25,5 +26,6 @@ public class WebEnumConverterConfig implements WebMvcConfigurer {
 		registry.addConverter(String.class, OpportunityStatus.class, OpportunityStatus::fromValue);
 		registry.addConverter(
 				String.class, CompanyVerificationStatus.class, CompanyVerificationStatus::fromValue);
+		registry.addConverter(String.class, UserRole.class, UserRole::fromValue);
 	}
 }

@@ -121,8 +121,9 @@ public class EventController {
 		return ResponseEntity.ok(eventService.cancelEvent(eventId, callerId));
 	}
 
+	/** Inscreve estudante (ou ADMIN com acesso total à plataforma) em um evento publicado. */
 	@PostMapping("/{eventId}/registrations")
-	@PreAuthorize("hasRole('STUDENT')")
+	@PreAuthorize("hasAnyRole('STUDENT', 'ADMIN')")
 	public ResponseEntity<EventRegistrationResponse> register(
 			@PathVariable UUID eventId, @AuthenticationPrincipal Jwt jwt) {
 		UUID userId = JwtSubjectExtractor.requireUserId(jwt);

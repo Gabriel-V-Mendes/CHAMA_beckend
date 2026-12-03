@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Provisionamento seguro de roles e permissões PostgreSQL (CHAMA Backend)
-# - Cria/atualiza a role da aplicação sem privilégios de superuser (em modo nativo)
+# - Cria/atualiza a role da aplicação sem privilégios de superuser (menor privilégio)
 # - Cria/atualiza a role dedicada de MCP ("chama_mcp_readonly") com:
 #     * default_transaction_read_only = on
 #     * statement_timeout = 5s (anti-DoS)
-#     * Column-Level Security: bloqueia password_hash, refresh_tokens e dados
-#       sensíveis de menores (birth_date/neighborhood) no próprio PostgreSQL.
-# - Passa senhas via variáveis parametrizadas do psql (-v / set_config) evitando SQL injection.
+#     * Column-Level Security (V1..V9): bloqueia password_hash, refresh_tokens,
+#       PII de estudantes/menores (full_name, email, bio, birth_date, neighborhood),
+#       PII de contact_messages e campos cifrados/hash de partner_companies.
+# - Injeta senhas exclusivamente via stdin com dollar-quote aleatório (nunca via
+#   argumentos CLI '-v', evitando exposição em ps aux / /proc/<pid>/cmdline).
 # - Em modo --docker, detecta automaticamente a porta publicada do container para o .env.mcp.
 #
 # Uso:
@@ -41,7 +43,7 @@ fi
 DB_HOST="${DB_HOST:-localhost}"
 DB_PORT="${DB_PORT:-5432}"
 DB_NAME="${DB_NAME:-postgres}"
-DB_USERNAME="${DB_USERNAME:-Mendes}"
+DB_USERNAME="${DB_USERNAME:-chama_app}"
 DB_PASSWORD="${DB_PASSWORD:?Defina DB_PASSWORD no arquivo .env antes de executar este script.}"
 
 MCP_DB_USER="${MCP_DB_USER:-chama_mcp_readonly}"
@@ -75,12 +77,16 @@ if [[ "${MODE}" == "docker" ]]; then
   fi
 fi
 
-SQL_PAYLOAD="$(cat <<SQL
--- Carrega senhas em configuração parametrizada sem imprimir o valor em stdout
-SELECT 'ok' AS app_pass_loaded FROM (SELECT set_config('chama.app_password', :'db_password', false)) AS _a;
-SELECT 'ok' AS mcp_pass_loaded FROM (SELECT set_config('chama.mcp_password', :'mcp_password', false)) AS _m;
+# Tags aleatórias de dollar-quoting garantem passagem segura via stdin sem expor senhas em 'ps aux'
+APP_TAG="ap_$(openssl rand -hex 8)"
+MCP_TAG="mp_$(openssl rand -hex 8)"
 
--- 1. Role da aplicação (menor privilégio: sem SUPERUSER em modo nativo; preserva superuser se for bootstrap do container)
+SQL_PAYLOAD="$(cat <<SQL
+-- Carrega senhas em configuração da sessão via stdin sem expor argumentos em /proc/<pid>/cmdline
+SELECT 'ok' AS app_pass_loaded FROM (SELECT set_config('chama.app_password', \$${APP_TAG}\$${DB_PASSWORD}\$${APP_TAG}\$, false)) AS _a;
+SELECT 'ok' AS mcp_pass_loaded FROM (SELECT set_config('chama.mcp_password', \$${MCP_TAG}\$${MCP_DB_PASSWORD}\$${MCP_TAG}\$, false)) AS _m;
+
+-- 1. Role da aplicação (menor privilégio: sem SUPERUSER em modo nativo; preserva superuser se for a própria sessão)
 DO \$\$
 DECLARE
   v_app_pass text := current_setting('chama.app_password');
@@ -120,7 +126,7 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO "${DB_USERNAME}";
 ALTER DEFAULT PRIVILEGES FOR ROLE "${DB_USERNAME}" IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO "${DB_USERNAME}";
 ALTER DEFAULT PRIVILEGES FOR ROLE "${DB_USERNAME}" IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO "${DB_USERNAME}";
 
--- 4. Permissões mínimas da role MCP (revoga tudo primeiro e libera apenas o que é seguro)
+-- 4. Permissões mínimas da role MCP (revoga tudo primeiro e libera apenas colunas não-PII/não-sensíveis)
 REVOKE ALL ON DATABASE "${DB_NAME}" FROM "${MCP_DB_USER}";
 REVOKE ALL ON SCHEMA public FROM "${MCP_DB_USER}";
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "${MCP_DB_USER}";
@@ -128,45 +134,82 @@ REVOKE ALL ON ALL TABLES IN SCHEMA public FROM "${MCP_DB_USER}";
 GRANT CONNECT ON DATABASE "${DB_NAME}" TO "${MCP_DB_USER}";
 GRANT USAGE ON SCHEMA public TO "${MCP_DB_USER}";
 
--- 5. Column-Level Security (LGPD / OWASP): aplica quando as tabelas já existem (pós-Flyway)
+-- 5. Column-Level Security (LGPD Art. 14 / OWASP / Spec 04 & 07): cobre todas as tabelas V1..V9
 DO \$\$
+DECLARE
+  v_table text;
 BEGIN
-  -- Tabela users: revoga PUBLIC e libera apenas colunas NÃO sensíveis (password_hash NUNCA acessível ao MCP)
+  -- Revoga acesso de PUBLIC em todas as tabelas existentes no schema public
+  FOR v_table IN
+    SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = 'public'
+  LOOP
+    EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', v_table);
+  END LOOP;
+
+  -- V1/V4/V6/V9 users: bloqueia password_hash e PII direto (full_name, email, bio, avatar_url)
   IF to_regclass('public.users') IS NOT NULL THEN
-    EXECUTE 'REVOKE ALL ON TABLE public.users FROM PUBLIC';
     EXECUTE format('REVOKE ALL ON TABLE public.users FROM %I', '${MCP_DB_USER}');
     EXECUTE format(
-      'GRANT SELECT (id, full_name, email, bio, city, state_uf, role, xp_total, email_verified_at, is_active, created_at, updated_at, deleted_at) ON TABLE public.users TO %I',
+      'GRANT SELECT (id, city, state_uf, role, is_repo_collaborator, xp_total, email_verified_at, is_active, created_at, updated_at, deleted_at) ON TABLE public.users TO %I',
       '${MCP_DB_USER}'
     );
   END IF;
 
-  -- Tabela student_profiles: revoga PUBLIC e oculta birth_date e neighborhood (proteção de menores - LGPD Art. 14)
+  -- V1 student_profiles: bloqueia PII de menores (full_name, birth_date, neighborhood, guardian_consent_at)
   IF to_regclass('public.student_profiles') IS NOT NULL THEN
-    EXECUTE 'REVOKE ALL ON TABLE public.student_profiles FROM PUBLIC';
     EXECUTE format('REVOKE ALL ON TABLE public.student_profiles FROM %I', '${MCP_DB_USER}');
     EXECUTE format(
-      'GRANT SELECT (id, user_id, full_name, city, created_at, updated_at) ON TABLE public.student_profiles TO %I',
+      'GRANT SELECT (id, user_id, city, created_at, updated_at) ON TABLE public.student_profiles TO %I',
       '${MCP_DB_USER}'
     );
   END IF;
 
-  -- Tabela refresh_tokens: BLOQUEIO TOTAL para PUBLIC e para o MCP (nunca expor hashes de sessão)
+  -- V1 refresh_tokens: BLOQUEIO TOTAL (nunca expor hashes de sessão)
   IF to_regclass('public.refresh_tokens') IS NOT NULL THEN
-    EXECUTE 'REVOKE ALL ON TABLE public.refresh_tokens FROM PUBLIC';
     EXECUTE format('REVOKE ALL ON TABLE public.refresh_tokens FROM %I', '${MCP_DB_USER}');
   END IF;
 
-  -- Tabelas de eventos e histórico Flyway: somente leitura
-  IF to_regclass('public.events') IS NOT NULL THEN
-    EXECUTE format('GRANT SELECT ON TABLE public.events TO %I', '${MCP_DB_USER}');
+  -- V6 contact_messages: bloqueia PII (full_name, contact, message) — apenas metadados agregáveis
+  IF to_regclass('public.contact_messages') IS NOT NULL THEN
+    EXECUTE format('REVOKE ALL ON TABLE public.contact_messages FROM %I', '${MCP_DB_USER}');
+    EXECUTE format(
+      'GRANT SELECT (id, subject, status, privacy_accepted, created_at, updated_at) ON TABLE public.contact_messages TO %I',
+      '${MCP_DB_USER}'
+    );
   END IF;
-  IF to_regclass('public.event_registrations') IS NOT NULL THEN
-    EXECUTE format('GRANT SELECT ON TABLE public.event_registrations TO %I', '${MCP_DB_USER}');
+
+  -- V8 partner_companies: bloqueia cnpj_encrypted, cnpj_hash e corporate_email_encrypted
+  IF to_regclass('public.partner_companies') IS NOT NULL THEN
+    EXECUTE format('REVOKE ALL ON TABLE public.partner_companies FROM %I', '${MCP_DB_USER}');
+    EXECUTE format(
+      'GRANT SELECT (id, owner_user_id, company_name, slug, industry, city, state_uf, verification_status, verified_at, created_at, updated_at, deleted_at) ON TABLE public.partner_companies TO %I',
+      '${MCP_DB_USER}'
+    );
   END IF;
-  IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
-    EXECUTE format('GRANT SELECT ON TABLE public.flyway_schema_history TO %I', '${MCP_DB_USER}');
-  END IF;
+
+  -- V2/V3/V6/V7/V8/V9 tabelas operacionais/públicas sem PII direto: somente leitura
+  FOREACH v_table IN ARRAY ARRAY[
+    'events',
+    'event_registrations',
+    'quizzes',
+    'quiz_tracks',
+    'quiz_questions',
+    'quiz_options',
+    'quiz_attempts',
+    'stories',
+    'partners',
+    'support_resources',
+    'faq_items',
+    'legal_documents',
+    'partner_opportunities',
+    'repository_collaborators',
+    'flyway_schema_history'
+  ]
+  LOOP
+    IF to_regclass('public.' || v_table) IS NOT NULL THEN
+      EXECUTE format('GRANT SELECT ON TABLE public.%I TO %I', v_table, '${MCP_DB_USER}');
+    END IF;
+  END LOOP;
 END
 \$\$;
 SQL
@@ -176,23 +219,17 @@ if [[ "${MODE}" == "docker" ]]; then
   echo "[PostgreSQL Security] Aplicando roles e Column-Level Security no container '${DOCKER_CONTAINER}' (banco '${DB_NAME}', porta host ${MCP_TARGET_PORT})..."
   printf '%s\n' "${SQL_PAYLOAD}" | docker exec -i "${DOCKER_CONTAINER}" \
     psql -v ON_ERROR_STOP=1 \
-      -v "db_password=${DB_PASSWORD}" \
-      -v "mcp_password=${MCP_DB_PASSWORD}" \
-      -U "${POSTGRES_SUPERUSER:-${DB_USERNAME}}" \
+      -U "${POSTGRES_SUPERUSER:-postgres}" \
       -d "${DB_NAME}"
 else
   echo "[PostgreSQL Security] Aplicando roles e Column-Level Security no PostgreSQL nativo (banco '${DB_NAME}', porta ${MCP_TARGET_PORT})..."
   if [[ "${EUID}" -eq 0 ]]; then
     printf '%s\n' "${SQL_PAYLOAD}" | runuser -u postgres -- \
       psql -v ON_ERROR_STOP=1 \
-        -v "db_password=${DB_PASSWORD}" \
-        -v "mcp_password=${MCP_DB_PASSWORD}" \
         -d "${DB_NAME}"
   else
     printf '%s\n' "${SQL_PAYLOAD}" | sudo -u postgres \
       psql -v ON_ERROR_STOP=1 \
-        -v "db_password=${DB_PASSWORD}" \
-        -v "mcp_password=${MCP_DB_PASSWORD}" \
         -d "${DB_NAME}"
   fi
 fi
@@ -208,6 +245,11 @@ DATABASE_READONLY_URL=postgresql://${MCP_DB_USER}:${MCP_DB_PASSWORD}@${DB_HOST}:
 EOF
 )
 chmod 600 "${ENV_MCP_FILE}"
+
+# Se rodado com sudo, devolve a propriedade de .env.mcp ao usuário invocador para o wrapper MCP funcionar
+if [[ "${EUID}" -eq 0 && -n "${SUDO_USER:-}" ]]; then
+  chown "${SUDO_USER}:${SUDO_USER}" "${ENV_MCP_FILE}"
+fi
 
 echo "[PostgreSQL Security] Concluído! Role app='${DB_USERNAME}' e role MCP read-only='${MCP_DB_USER}' configuradas."
 echo "[PostgreSQL Security] Credencial MCP gravada com chmod 600 em .env.mcp (alvo: ${DB_HOST}:${MCP_TARGET_PORT}/${DB_NAME})."

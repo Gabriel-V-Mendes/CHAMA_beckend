@@ -6,12 +6,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import com.chama.backend.core.exception.AppException;
+import com.chama.backend.modules.company.repository.PartnerCompanyRepository;
 import com.chama.backend.modules.event.dto.CreateEventRequest;
 import com.chama.backend.modules.event.dto.EventResponse;
 import com.chama.backend.modules.event.mapper.EventMapper;
 import com.chama.backend.modules.event.model.Event;
 import com.chama.backend.modules.event.model.EventCategory;
 import com.chama.backend.modules.event.model.EventModality;
+import com.chama.backend.modules.event.repository.EventRegistrationRepository;
 import com.chama.backend.modules.event.repository.EventRepository;
 import com.chama.backend.modules.user.model.User;
 import com.chama.backend.modules.user.model.UserRole;
@@ -28,7 +30,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** Testes unitários das regras de negócio de criação de eventos (Spec 06). */
+/** Testes unitários das regras de negócio de criação, edição, publicação e cancelamento de eventos (Spec 06). */
 @ExtendWith(MockitoExtension.class)
 class EventServiceTest {
 
@@ -36,7 +38,13 @@ class EventServiceTest {
 	private EventRepository eventRepository;
 
 	@Mock
+	private EventRegistrationRepository eventRegistrationRepository;
+
+	@Mock
 	private UserRepository userRepository;
+
+	@Mock
+	private PartnerCompanyRepository partnerCompanyRepository;
 
 	private EventService eventService;
 	private User partnerOrganizer;
@@ -44,7 +52,13 @@ class EventServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		eventService = new EventService(eventRepository, userRepository, new EventMapper());
+		eventService =
+				new EventService(
+						eventRepository,
+						eventRegistrationRepository,
+						userRepository,
+						partnerCompanyRepository,
+						new EventMapper());
 
 		partnerOrganizer =
 				new User(

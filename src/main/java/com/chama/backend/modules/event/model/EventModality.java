@@ -3,6 +3,7 @@ package com.chama.backend.modules.event.model;
 import com.fasterxml.jackson.annotation.JsonValue;
 import java.util.Locale;
 
+/** Modalidades de realização de eventos e oportunidades (presencial, online ou híbrido). */
 public enum EventModality {
 	PRESENCIAL("presencial"),
 	ONLINE("online"),

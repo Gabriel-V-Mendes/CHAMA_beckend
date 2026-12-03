@@ -37,6 +37,6 @@ USER chama
 EXPOSE 8080
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
-    CMD curl -fsS http://localhost:8080/health/live || exit 1
+    CMD sh -c 'curl -fsS "http://localhost:${SERVER_PORT:-8080}/health/live"' || exit 1
 
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]

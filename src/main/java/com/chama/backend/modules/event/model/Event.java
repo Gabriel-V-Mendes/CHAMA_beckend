@@ -15,6 +15,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
+/** Entidade JPA de eventos organizados pela comunidade, parceiros ou administradores (Spec 06). */
 @Entity
 @Table(name = "events")
 public class Event {

@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+/** Repositório de histórias e depoimentos de participantes exibidos na Home. */
 public interface StoryRepository extends JpaRepository<Story, UUID> {
 
 	Page<Story> findAllByIsPublishedTrueAndDeletedAtIsNullOrderByDisplayOrderAsc(Pageable pageable);

@@ -41,6 +41,7 @@ public class JwtTokenService {
 						.expiresAt(expiresAt)
 						.subject(user.getId().toString())
 						.claim("role", user.getRole().getValue())
+						.claim("is_repo_collaborator", user.isRepoCollaborator())
 						.build();
 		JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
 		return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
@@ -55,6 +56,9 @@ public class JwtTokenService {
 
 	/** Calcula hash SHA-256 hexadecimal para armazenar refresh token sem texto puro no banco. */
 	public String hashToken(String rawToken) {
+		if (rawToken == null || rawToken.isBlank()) {
+			throw new IllegalArgumentException("Refresh token não pode ser nulo ou vazio.");
+		}
 		try {
 			MessageDigest digest = MessageDigest.getInstance("SHA-256");
 			byte[] hash = digest.digest(rawToken.getBytes(StandardCharsets.UTF_8));
@@ -64,10 +68,12 @@ public class JwtTokenService {
 		}
 	}
 
+	/** Retorna o tempo de expiração do Access Token JWT em segundos. */
 	public long getAccessTokenTtlSeconds() {
 		return properties.accessTokenTtlSeconds();
 	}
 
+	/** Retorna o tempo de expiração do Refresh Token em segundos. */
 	public long getRefreshTokenTtlSeconds() {
 		return properties.refreshTokenTtlSeconds();
 	}

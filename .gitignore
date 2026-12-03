@@ -1,10 +1,14 @@
+# ==============================================================================
+# Arquivos e diretórios ignorados pelo Git — CHAMA Backend
+# Mantém build artifacts, IDEs, credenciais locais e chaves privadas fora do repo.
+# ==============================================================================
 HELP.md
 target/
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
 
-### STS ###
+### Spring Tool Suite (STS) ###
 .apt_generated
 .classpath
 .factorypath
@@ -19,7 +23,7 @@ target/
 *.iml
 *.ipr
 
-### NetBeans ###
+### NetBeans / Gradle ###
 /nbproject/private/
 /nbbuild/
 /dist/
@@ -32,14 +36,19 @@ build/
 ### VS Code ###
 .vscode/
 
-### Environment & Logs ###
+### Variáveis de Ambiente, Credenciais Locais, Chaves Privadas e Logs ###
 .env
-.env.local
-.env.*.local
-.env.mcp
+.env.*
+!.env.example
+!.env.mcp.example
+.antigravity/mcp/settings.json
 .antigravity/mcp/settings.local.json
+*.pem
+*.key
+*.p12
+*.jks
 *.log
 
-### OS ###
+### Sistema Operacional ###
 .DS_Store
 Thumbs.db

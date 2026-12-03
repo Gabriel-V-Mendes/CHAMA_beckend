@@ -21,7 +21,8 @@ echo "[DevSecOps 1/4] Verificando arquivos sensíveis rastreados ou staged no Gi
 SENSITIVE_FILES="$(
   { git ls-files; git diff --cached --name-only; } \
     | sort -u \
-    | grep -E '(^|/)(\.env|\.env\.mcp|\.env\.local|\.env\..*\.local|settings\.local\.json|.*\.pem|.*\.key|.*\.p12|.*\.jks)$' || true
+    | grep -E '(^|/)(\.env(\..+)?|settings(\.local)?\.json|.*\.pem|.*\.key|.*\.p12|.*\.jks)$' \
+    | grep -Ev '(^|/)\.env(\.mcp)?\.example$' || true
 )"
 if [[ -n "${SENSITIVE_FILES}" ]]; then
   echo "BLOQUEADO: arquivo(s) sensível(is) detectado(s) no Git:" >&2
@@ -55,6 +56,12 @@ if command -v gitleaks >/dev/null 2>&1; then
   else
     gitleaks detect --source . --redact --no-banner
   fi
+else
+  echo "  AVISO — gitleaks não instalado neste ambiente; secret scanning avançado ignorado localmente (ativo no CI)."
+fi
+if command -v shellcheck >/dev/null 2>&1; then
+  shellcheck scripts/*.sh
+  echo "  OK — Scripts shell validados com ShellCheck."
 fi
 echo "  OK — Nenhum segredo hardcoded detectado."
 
@@ -71,6 +78,6 @@ else
   echo "  AVISO — Docker Compose não instalado neste ambiente; validação de compose ignorada."
 fi
 
-echo "[DevSecOps 4/4] Executando suíte completa de testes (JUnit 5 + Flyway + JPA + Security)..."
-./mvnw test -B
+echo "[DevSecOps 4/4] Executando suíte completa de testes e empacotamento (JUnit 5 + Flyway + JPA + Security)..."
+./mvnw verify -B
 echo "[DevSecOps] Todas as verificações passaram!"

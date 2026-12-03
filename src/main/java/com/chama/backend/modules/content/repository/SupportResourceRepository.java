@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+/** Repositório de guias rápidos e recursos de apoio (/apoio). */
 public interface SupportResourceRepository extends JpaRepository<SupportResource, UUID> {
 
 	Page<SupportResource> findAllByIsPublishedTrueAndDeletedAtIsNullOrderByDisplayOrderAsc(

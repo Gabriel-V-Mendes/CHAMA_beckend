@@ -24,7 +24,19 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
 	@Query("select r from RefreshToken r where r.tokenHash = :tokenHash")
 	Optional<RefreshToken> findByTokenHashForUpdate(@Param("tokenHash") String tokenHash);
 
+	/** Revoga todos os refresh tokens ativos de um usuário (logout global, reuso detectado ou exclusão LGPD). */
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query("update RefreshToken r set r.revokedAt = :revokedAt where r.user.id = :userId and r.revokedAt is null")
 	int revokeAllActiveByUserId(@Param("userId") UUID userId, @Param("revokedAt") Instant revokedAt);
+
+	/**
+	 * Remove fisicamente refresh tokens expirados ou revogados acima da janela de retenção (LGPD
+	 * Art. 15/16), evitando crescimento indefinido da tabela de sessões.
+	 */
+	@Modifying(clearAutomatically = true, flushAutomatically = true)
+	@Query(
+			"delete from RefreshToken r where r.expiresAt < :now "
+					+ "or (r.revokedAt is not null and r.revokedAt < :revokedBefore)")
+	int deleteExpiredOrOldRevoked(
+			@Param("now") Instant now, @Param("revokedBefore") Instant revokedBefore);
 }

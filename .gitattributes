@@ -1,2 +1,3 @@
+# Normaliza finais de linha dos wrappers Maven entre Linux/macOS (LF) e Windows (CRLF)
 /mvnw text eol=lf
 *.cmd text eol=crlf
