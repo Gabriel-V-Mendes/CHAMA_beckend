@@ -12,6 +12,7 @@ import com.chama.backend.modules.user.dto.UpdateUserProfileRequest;
 import com.chama.backend.modules.user.dto.UserProfileResponse;
 import com.chama.backend.modules.user.model.StudentProfile;
 import com.chama.backend.modules.user.model.User;
+import com.chama.backend.modules.user.repository.RepositoryCollaboratorRepository;
 import com.chama.backend.modules.user.repository.StudentProfileRepository;
 import com.chama.backend.modules.user.repository.UserRepository;
 import java.time.Instant;
@@ -34,16 +35,19 @@ public class UserProfileService {
 	private final StudentProfileRepository studentProfileRepository;
 	private final EventRegistrationRepository eventRegistrationRepository;
 	private final RefreshTokenRepository refreshTokenRepository;
+	private final RepositoryCollaboratorRepository repositoryCollaboratorRepository;
 
 	public UserProfileService(
 			UserRepository userRepository,
 			StudentProfileRepository studentProfileRepository,
 			EventRegistrationRepository eventRegistrationRepository,
-			RefreshTokenRepository refreshTokenRepository) {
+			RefreshTokenRepository refreshTokenRepository,
+			RepositoryCollaboratorRepository repositoryCollaboratorRepository) {
 		this.userRepository = userRepository;
 		this.studentProfileRepository = studentProfileRepository;
 		this.eventRegistrationRepository = eventRegistrationRepository;
 		this.refreshTokenRepository = refreshTokenRepository;
+		this.repositoryCollaboratorRepository = repositoryCollaboratorRepository;
 	}
 
 	/** Retorna o perfil completo seguro do usuário autenticado. */
@@ -97,6 +101,14 @@ public class UserProfileService {
 		User user = requireActiveUser(userId);
 		Instant now = Instant.now();
 
+		repositoryCollaboratorRepository
+				.findByUserId(userId)
+				.ifPresent(
+						collaborator -> {
+							collaborator.unlinkUser();
+							repositoryCollaboratorRepository.saveAndFlush(collaborator);
+						});
+
 		user.anonymizeAndDeactivate(now);
 		userRepository.saveAndFlush(user);
 
@@ -137,6 +149,8 @@ public class UserProfileService {
 				neighborhood,
 				user.getAvatarUrl(),
 				user.getRole(),
+				user.isRepoCollaborator(),
+				user.getGithubUsername(),
 				user.getXpTotal(),
 				user.getEmailVerifiedAt(),
 				user.getCreatedAt());

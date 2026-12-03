@@ -13,6 +13,7 @@ O projeto CHAMA lida com dados de jovens e estudantes (muitos deles menores de 1
 - **Hash de Senhas:** Usar exclusivamente `Argon2id` (preferencial) ou `bcrypt` (custo >= 12). Nunca usar MD5/SHA para senhas.
 - **JWT:** Access token com expiração curta (ex.: 15 min) e Refresh token rotacionável com revogação em banco/cache.
 - **Segredos:** Assinar tokens com chaves fortes (mín. 256 bits) carregadas exclusivamente via variáveis de ambiente.
+- **Provisionamento de Administradores (Colaboradores do Repositório):** Nunca versionar senhas, hashes de senhas conhecidas ou e-mails pessoais no Git. Apenas colaboradores registrados na tabela allowlist `repository_collaborators` podem receber `is_repo_collaborator = true` e `role = ADMIN`, ativados mediante `COLLABORATOR_BOOTSTRAP_TOKEN` (fail-closed quando vazio, comparação em tempo constante e proteção por rate limit) ou vínculo por outro colaborador já ativo.
 
 ## 4. Proteção de API (OWASP API Top 10)
 - **BOLA / IDOR:** Em toda rota com `/:id`, validar no service/repository que o recurso pertence ao `current_user.id` ou que o usuário possui role `admin`.

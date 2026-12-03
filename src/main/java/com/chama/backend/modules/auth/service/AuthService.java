@@ -240,7 +240,13 @@ public class AuthService {
 	private UserSummaryResponse toUserSummary(User user, StudentProfile profile) {
 		String fullName = profile != null ? profile.getFullName() : user.getFullName();
 		String city = profile != null ? profile.getCity() : user.getCity();
-		return new UserSummaryResponse(user.getId(), user.getEmail(), fullName, user.getRole(), city);
+		return new UserSummaryResponse(
+				user.getId(),
+				user.getEmail(),
+				fullName,
+				user.getRole(),
+				user.isRepoCollaborator(),
+				city);
 	}
 
 	private AppException invalidCredentials() {

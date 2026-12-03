@@ -91,17 +91,20 @@ public class SecurityConfig {
 												csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'")))
 				.authorizeHttpRequests(
 						auth ->
+								// ATENÇÃO: a ordem dos matchers é crítica para segurança.
+								// Rotas POST públicas protegidas por rate limit (POST /api/v1/users exige ADMIN).
 								auth.requestMatchers(
 												HttpMethod.POST,
-												"/api/v1/users",
 												"/api/v1/auth/register",
 												"/api/v1/auth/login",
 												"/api/v1/auth/refresh",
 												"/api/v1/auth/logout",
 												"/api/v1/contact-messages",
 												"/api/v1/quizzes/*/attempts",
-												"/api/v1/partner-companies/register")
+												"/api/v1/partner-companies/register",
+												"/api/v1/admin/collaborators/activate")
 										.permitAll()
+										// Rotas GET autenticadas declaradas ANTES dos wildcards públicos "/*" correspondentes.
 										.requestMatchers(
 												HttpMethod.GET,
 												"/api/v1/events/managed",
@@ -173,7 +176,10 @@ public class SecurityConfig {
 		return decoder;
 	}
 
-	/** Converte a claim 'role' do JWT para autoridade Spring Security (ROLE_*). */
+	/**
+	 * Converte as claims 'role' e 'is_repo_collaborator' do JWT para autoridades Spring Security
+	 * (ROLE_* e ROLE_REPO_COLLABORATOR quando aplicável).
+	 */
 	@Bean
 	public JwtAuthenticationConverter jwtAuthenticationConverter() {
 		JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
@@ -183,7 +189,14 @@ public class SecurityConfig {
 					if (role == null || role.isBlank()) {
 						return List.of();
 					}
-					return List.of(new SimpleGrantedAuthority("ROLE_" + role.toUpperCase(Locale.ROOT)));
+					String normalizedRole = role.toUpperCase(Locale.ROOT);
+					boolean isRepoCollaborator = Boolean.TRUE.equals(jwt.getClaim("is_repo_collaborator"));
+					if ("ADMIN".equals(normalizedRole) && isRepoCollaborator) {
+						return List.of(
+								new SimpleGrantedAuthority("ROLE_ADMIN"),
+								new SimpleGrantedAuthority("ROLE_REPO_COLLABORATOR"));
+					}
+					return List.of(new SimpleGrantedAuthority("ROLE_" + normalizedRole));
 				});
 		return converter;
 	}
@@ -203,8 +216,9 @@ public class SecurityConfig {
 		return source;
 	}
 
+	/** Constrói a chave simétrica HMAC-SHA256 aplicando trim consistente com AppSecurityProperties. */
 	private SecretKey hmacSecretKey() {
-		byte[] secretBytes = properties.jwtSecret().getBytes(StandardCharsets.UTF_8);
+		byte[] secretBytes = properties.jwtSecret().trim().getBytes(StandardCharsets.UTF_8);
 		return new SecretKeySpec(secretBytes, "HmacSHA256");
 	}
 

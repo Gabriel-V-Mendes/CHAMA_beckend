@@ -15,6 +15,8 @@ public record UserProfileResponse(
 		String neighborhood,
 		String avatarUrl,
 		UserRole role,
+		boolean isRepoCollaborator,
+		String githubUsername,
 		long xpTotal,
 		Instant emailVerifiedAt,
 		Instant createdAt) {}

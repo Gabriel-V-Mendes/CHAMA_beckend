@@ -42,7 +42,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 					"/api/v1/auth/refresh",
 					"/api/v1/auth/logout",
 					"/api/v1/contact-messages",
-					"/api/v1/partner-companies/register");
+					"/api/v1/partner-companies/register",
+					"/api/v1/admin/collaborators/activate");
 
 	private static final String QUIZ_ATTEMPTS_BUCKET = "/api/v1/quizzes/*/attempts";
 	private static final String QUIZ_PATH_PREFIX = "/api/v1/quizzes/";
@@ -81,8 +82,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 		String key = resolveClientIp(request) + ":" + bucket;
 
 		// Proteção fail-closed contra exaustão de heap sob DDoS distribuído por milhares de IPs.
+		// Reusa o cooldown de limpeza para evitar varredura O(N) em toda requisição sob saturação.
 		if (!counters.containsKey(key) && counters.size() >= MAX_TRACKED_KEYS) {
-			evictExpiredEntries(nowEpochSecond);
+			cleanupExpiredEntriesIfNeeded(nowEpochSecond);
 			if (counters.size() >= MAX_TRACKED_KEYS) {
 				log.warn("Rate limit saturado por volume extremo de IPs [path={}]", bucket);
 				writeTooManyRequests(response, WINDOW_SECONDS);
