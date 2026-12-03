@@ -22,6 +22,7 @@ classDiagram
         -String stateUf
         -String address
         -String onlineUrl
+        -String coverImageUrl
         -Instant startsAt
         -Instant endsAt
         -Instant registrationClosesAt
@@ -44,6 +45,7 @@ classDiagram
         WORKSHOP
         PALESTRA
         HACKATHON
+        IDEATHON
         MENTORIA
         VISITA_TECNICA
         FEIRA

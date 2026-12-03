@@ -1,4 +1,7 @@
 -- Rollback manual da migração V7__seed_initial_chama_content.sql
+-- Pré-requisito: executar antes de U6__rollback_add_frontend_pages_schema.sql.
+-- ATENÇÃO: DELETE FROM quizzes dispara ON DELETE CASCADE em quiz_tracks, quiz_questions,
+-- quiz_options E TAMBÉM em quiz_attempts (apagando histórico real de tentativas dos usuários).
 
 DELETE FROM quizzes WHERE id IN (
     '60000000-0000-4000-8000-000000000001',

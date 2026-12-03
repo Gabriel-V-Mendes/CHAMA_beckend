@@ -11,7 +11,7 @@ controls and LGPD (Brazilian data-protection law) compliance since the system ha
 ## Commands
 
 ```bash
-# Run locally (dev profile fills in local defaults for JWT_SECRET/DB_PASSWORD if unset)
+# Run locally (dev profile fills in local defaults for DB_PASSWORD/JWT_SECRET/DATA_ENCRYPTION_KEY/DATA_HASH_PEPPER if unset)
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 
 # Full test suite (uses `test` profile: H2 in-memory in PostgreSQL mode + Flyway, no real DB needed)
@@ -36,14 +36,17 @@ Modular monolith organized by domain under `src/main/java/com/chama/backend/`:
 
 ```
 core/                      # Cross-cutting infra — not domain-specific
-├── config/                # Typed @ConfigurationProperties (e.g. AppSecurityProperties)
-├── exception/             # AppException (domain), GlobalExceptionHandler (RFC 7807 envelope)
-└── security/              # RequestIdFilter, AuthRateLimitFilter, JwtTokenService, SecurityConfig
-modules/<domain>/          # auth, user, health, ...
+├── config/                # Typed @ConfigurationProperties (AppSecurityProperties) & WebEnumConverterConfig
+├── dto/                   # PageResponse, PaginationParams
+├── exception/             # AppException (domain), DatabaseConstraintUtils, GlobalExceptionHandler
+├── security/              # RequestIdFilter, AuthRateLimitFilter, JwtTokenService, JwtSubjectExtractor, SensitiveDataCryptoService, SecurityConfig
+└── validation/            # @MaxUtf8Bytes, @SafeHttpUrl, @ValidCnpj
+modules/<domain>/          # auth, company, contact, content, event, health, quiz, user
 ├── controller/            # HTTP layer, input validation
 ├── dto/                   # Immutable `record`s for request/response
+├── mapper/                # Optional entity/DTO mappers (e.g. EventMapper)
 ├── service/               # Business rules, transactions
-├── repository/             # Spring Data JPA interfaces
+├── repository/            # Spring Data JPA interfaces
 └── model/                 # JPA entities, domain enums
 ```
 
@@ -55,7 +58,7 @@ routes or tables — those specs are the source of truth and code should not sil
   SHA-256 hashes in `refresh_tokens`, rotated on each use, with reuse detection.
 - `JwtTokenService` issues/decodes tokens; `SecurityConfig` wires the stateless filter chain, CORS,
   OWASP security headers, JSON 401/403 handlers, and maps the `role` claim to `ROLE_*`.
-- `AuthRateLimitFilter` throttles `POST /api/v1/auth/**` per IP per 60s window (`429` on breach).
+- `AuthRateLimitFilter` throttles an explicit allowlist of sensitive POST endpoints (`/api/v1/auth/*`, `/api/v1/users`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/admin/collaborators/activate`, `/api/v1/quizzes/*/attempts`) per IP per 60s window (`429` with dynamic `Retry-After` on breach).
 - `RequestIdFilter` (highest precedence) sanitizes/generates `X-Request-Id`, puts it in MDC for log
   correlation, and echoes it in the response header and in every error envelope.
 - Login uses a dummy hash comparison on the "user not found" path to resist timing attacks.
@@ -64,7 +67,7 @@ routes or tables — those specs are the source of truth and code should not sil
 
 **Error handling**: all errors funnel through `GlobalExceptionHandler` into one envelope shape
 (`error.code`, `message`, `details[]`, `request_id`) — never leak stack traces or raw DB messages.
-`AppException` has factory methods (`conflict`, `unauthorized`, `unprocessable`, `notFound`,
+`AppException` has factory methods (`conflict`, `unauthorized`, `forbidden`, `unprocessable`, `notFound`,
 `tooManyRequests`) for raising domain errors from services.
 
 **API conventions** (full contract: `docs/specs/02-contrato-api.md`):
@@ -114,4 +117,6 @@ must stay compatible with both.
 - `docs/specs/03-modelo-dados.md` — data model
 - `docs/specs/04-seguranca-lgpd.md` — AppSec/LGPD requirements
 - `docs/specs/05-padroes-codigo.md` — code/git/test conventions
+- `docs/specs/06-modelo-dados-eventos.md` — events & registrations data model
+- `docs/specs/07-empresas-parceiras-e-oportunidades.md` — partner companies, opportunities & AES-256-GCM/HMAC-SHA256 hardening
 - `docs/03-mapa-do-codigo.md` — per-file breakdown of the entire codebase

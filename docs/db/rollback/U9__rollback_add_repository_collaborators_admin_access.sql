@@ -1,4 +1,6 @@
 -- Rollback manual da migração V9__add_repository_collaborators_admin_access.sql
+-- Pré-requisito: primeiro script da cadeia reversa (executar antes de U8..U1).
+-- ATENÇÃO: remove a allowlist de colaboradores oficiais do repositório e desvincula flags em users.
 
 DROP INDEX IF EXISTS idx_users_is_repo_collaborator;
 
