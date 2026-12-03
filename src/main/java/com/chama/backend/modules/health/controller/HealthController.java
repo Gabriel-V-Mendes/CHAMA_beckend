@@ -1,9 +1,11 @@
 package com.chama.backend.modules.health.controller;
 
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Instant;
-import java.util.Map;
 import javax.sql.DataSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,6 +15,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class HealthController {
 
+	private static final Logger log = LoggerFactory.getLogger(HealthController.class);
+
 	private final DataSource dataSource;
 
 	public HealthController(DataSource dataSource) {
@@ -21,43 +25,35 @@ public class HealthController {
 
 	/** Confirma que o processo da aplicação está ativo (liveness probe). */
 	@GetMapping("/health/live")
-	public ResponseEntity<Map<String, Object>> live() {
-		return ResponseEntity.ok(
-				Map.of(
-						"status", "UP",
-						"check", "liveness",
-						"timestamp", Instant.now().toString()));
+	public ResponseEntity<LivenessResponse> live() {
+		return ResponseEntity.ok(new LivenessResponse("UP", "liveness", Instant.now().toString()));
 	}
 
 	/** Verifica conectividade real com o PostgreSQL antes de aceitar tráfego (readiness probe). */
 	@GetMapping("/health/ready")
-	public ResponseEntity<Map<String, Object>> ready() {
+	public ResponseEntity<ReadinessResponse> ready() {
 		try (Connection connection = dataSource.getConnection()) {
 			if (connection.isValid(2)) {
-				return ResponseEntity.ok(
-						Map.of(
-								"status", "UP",
-								"database", "UP",
-								"timestamp", Instant.now().toString()));
+				return ResponseEntity.ok(new ReadinessResponse("UP", "UP", Instant.now().toString()));
 			}
-		} catch (Exception ignored) {
-			// Não expõe detalhes internos de conexão ou driver JDBC na resposta HTTP.
+		} catch (SQLException ex) {
+			// Registra apenas a classe da exceção sem vazar credenciais ou URL JDBC.
+			log.warn("Readiness check falhou ao validar conexão JDBC [exception={}]", ex.getClass().getSimpleName());
 		}
 		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-				.body(
-						Map.of(
-								"status", "DOWN",
-								"database", "DOWN",
-								"timestamp", Instant.now().toString()));
+				.body(new ReadinessResponse("DOWN", "DOWN", Instant.now().toString()));
 	}
 
 	/** Endpoint legado mantido para compatibilidade com verificações iniciais. */
 	@GetMapping("/api/health")
-	public ResponseEntity<Map<String, Object>> legacyHealth() {
+	public ResponseEntity<LegacyHealthResponse> legacyHealth() {
 		return ResponseEntity.ok(
-				Map.of(
-						"status", "UP",
-						"service", "chama-backend",
-						"timestamp", Instant.now().toString()));
+				new LegacyHealthResponse("UP", "chama-backend", Instant.now().toString()));
 	}
+
+	public record LivenessResponse(String status, String check, String timestamp) {}
+
+	public record ReadinessResponse(String status, String database, String timestamp) {}
+
+	public record LegacyHealthResponse(String status, String service, String timestamp) {}
 }

@@ -68,6 +68,8 @@ class EventPublishIntegrationTest {
 	@Test
 	void shouldCreatePublishAndAllowStudentRegistration() throws Exception {
 		String ownerToken = tokenFor(owner);
+		Instant startsAt = Instant.now().plus(30, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+		Instant endsAt = startsAt.plus(2, ChronoUnit.HOURS);
 		String body =
 				"""
 				{
@@ -77,11 +79,11 @@ class EventPublishIntegrationTest {
 				  "modality": "presencial",
 				  "city": "Porto Alegre",
 				  "state_uf": "RS",
-				  "starts_at": "2027-03-10T18:00:00Z",
-				  "ends_at": "2027-03-10T20:00:00Z",
+				  "starts_at": "%s",
+				  "ends_at": "%s",
 				  "capacity": 30
 				}
-				""";
+				""".formatted(startsAt, endsAt);
 		String created =
 				mockMvc
 						.perform(

@@ -8,8 +8,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -17,15 +21,31 @@ import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Rate limiter em memória por IP para proteger endpoints públicos de autenticação contra força bruta. */
+/**
+ * Rate limiter em memória por IP para proteger endpoints públicos sensíveis contra força bruta e
+ * abuso, com lista explícita de rotas e limite máximo de chaves para evitar DoS de memória/CPU.
+ */
 public class AuthRateLimitFilter extends OncePerRequestFilter {
 
+	private static final Logger log = LoggerFactory.getLogger(AuthRateLimitFilter.class);
 	private static final long WINDOW_SECONDS = 60L;
-	private static final String AUTH_PATH_PREFIX = "/api/v1/auth/";
+	private static final long CLEANUP_INTERVAL_SECONDS = 30L;
+	private static final int CLEANUP_THRESHOLD = 1_000;
+	private static final int MAX_TRACKED_KEYS = 10_000;
+
+	/** Lista explícita de rotas protegidas para evitar alocação ilimitada via paths aleatórios. */
+	private static final Set<String> PROTECTED_POST_PATHS =
+			Set.of(
+					"/api/v1/users",
+					"/api/v1/auth/register",
+					"/api/v1/auth/login",
+					"/api/v1/auth/refresh",
+					"/api/v1/auth/logout");
 
 	private final int maxRequestsPerMinute;
 	private final JsonMapper jsonMapper;
 	private final ConcurrentHashMap<String, WindowCounter> counters = new ConcurrentHashMap<>();
+	private final AtomicLong lastCleanupEpoch = new AtomicLong(0L);
 
 	public AuthRateLimitFilter(int maxRequestsPerMinute, JsonMapper jsonMapper) {
 		this.maxRequestsPerMinute = maxRequestsPerMinute;
@@ -38,7 +58,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 			return true;
 		}
 		String path = request.getRequestURI();
-		return path == null || !path.startsWith(AUTH_PATH_PREFIX);
+		return path == null || !PROTECTED_POST_PATHS.contains(path);
 	}
 
 	@Override
@@ -48,27 +68,48 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 		long nowEpochSecond = Instant.now().getEpochSecond();
 		cleanupExpiredEntriesIfNeeded(nowEpochSecond);
 
-		String key = resolveClientIp(request) + ":" + request.getRequestURI();
-		WindowCounter counter =
-				counters.compute(
-						key,
-						(k, current) -> {
-							if (current == null || nowEpochSecond - current.windowStartEpoch >= WINDOW_SECONDS) {
-								return new WindowCounter(nowEpochSecond);
-							}
-							current.count.incrementAndGet();
-							return current;
-						});
+		String path = request.getRequestURI();
+		String key = resolveClientIp(request) + ":" + path;
 
-		if (counter.count.get() > maxRequestsPerMinute) {
-			writeTooManyRequests(response);
+		// Proteção fail-closed contra exaustão de heap sob DDoS distribuído por milhares de IPs.
+		if (!counters.containsKey(key) && counters.size() >= MAX_TRACKED_KEYS) {
+			evictExpiredEntries(nowEpochSecond);
+			if (counters.size() >= MAX_TRACKED_KEYS) {
+				log.warn("Rate limit saturado por volume extremo de IPs [path={}]", path);
+				writeTooManyRequests(response, WINDOW_SECONDS);
+				return;
+			}
+		}
+
+		// Captura contagem e início da janela atomicamente dentro do compute() para evitar race condition.
+		int[] observedCount = new int[1];
+		long[] windowStart = new long[1];
+		counters.compute(
+				key,
+				(k, current) -> {
+					if (current == null || nowEpochSecond - current.windowStartEpoch >= WINDOW_SECONDS) {
+						WindowCounter fresh = new WindowCounter(nowEpochSecond);
+						observedCount[0] = 1;
+						windowStart[0] = nowEpochSecond;
+						return fresh;
+					}
+					observedCount[0] = current.count.incrementAndGet();
+					windowStart[0] = current.windowStartEpoch;
+					return current;
+				});
+
+		if (observedCount[0] > maxRequestsPerMinute) {
+			long retryAfterSeconds = Math.max(1L, WINDOW_SECONDS - (nowEpochSecond - windowStart[0]));
+			log.warn("Rate limit excedido [path={}, retry_after_s={}]", path, retryAfterSeconds);
+			writeTooManyRequests(response, retryAfterSeconds);
 			return;
 		}
 
 		filterChain.doFilter(request, response);
 	}
 
-	private void writeTooManyRequests(HttpServletResponse response) throws IOException {
+	private void writeTooManyRequests(HttpServletResponse response, long retryAfterSeconds)
+			throws IOException {
 		String requestId = MDC.get(RequestIdFilter.MDC_KEY);
 		ApiErrorResponse payload =
 				ApiErrorResponse.of(
@@ -78,23 +119,32 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 						requestId != null ? requestId : "req_unknown");
 
 		response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-		response.setHeader("Retry-After", String.valueOf(WINDOW_SECONDS));
+		response.setHeader("Retry-After", String.valueOf(retryAfterSeconds));
 		response.setCharacterEncoding(StandardCharsets.UTF_8.name());
 		response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 		response.getWriter().write(jsonMapper.writeValueAsString(payload));
 	}
 
 	private String resolveClientIp(HttpServletRequest request) {
-		// Usa o remoteAddr direto para evitar spoofing trivial via X-Forwarded-For sem proxy confiável.
+		// Usa remoteAddr (que respeita server.forward-headers-strategy=native apenas para proxies confiáveis).
 		String remoteAddr = request.getRemoteAddr();
 		return remoteAddr != null ? remoteAddr : "unknown";
 	}
 
 	private void cleanupExpiredEntriesIfNeeded(long nowEpochSecond) {
-		if (counters.size() > 1000) {
-			counters.entrySet()
-					.removeIf(entry -> nowEpochSecond - entry.getValue().windowStartEpoch >= WINDOW_SECONDS);
+		if (counters.size() <= CLEANUP_THRESHOLD) {
+			return;
 		}
+		long previousCleanup = lastCleanupEpoch.get();
+		if (nowEpochSecond - previousCleanup >= CLEANUP_INTERVAL_SECONDS
+				&& lastCleanupEpoch.compareAndSet(previousCleanup, nowEpochSecond)) {
+			evictExpiredEntries(nowEpochSecond);
+		}
+	}
+
+	private void evictExpiredEntries(long nowEpochSecond) {
+		counters.entrySet()
+				.removeIf(entry -> nowEpochSecond - entry.getValue().windowStartEpoch >= WINDOW_SECONDS);
 	}
 
 	private static final class WindowCounter {

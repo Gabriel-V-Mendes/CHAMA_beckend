@@ -1,5 +1,6 @@
 package com.chama.backend.modules.auth.controller;
 
+import com.chama.backend.core.security.JwtSubjectExtractor;
 import com.chama.backend.modules.auth.dto.AuthResponse;
 import com.chama.backend.modules.auth.dto.LoginRequest;
 import com.chama.backend.modules.auth.dto.RefreshTokenRequest;
@@ -57,7 +58,7 @@ public class AuthController {
 	/** Retorna os dados seguros do usuário autenticado pelo JWT. */
 	@GetMapping("/me")
 	public ResponseEntity<UserSummaryResponse> me(@AuthenticationPrincipal Jwt jwt) {
-		UUID userId = UUID.fromString(jwt.getSubject());
+		UUID userId = JwtSubjectExtractor.requireUserId(jwt);
 		return ResponseEntity.ok(authService.getCurrentUser(userId));
 	}
 }

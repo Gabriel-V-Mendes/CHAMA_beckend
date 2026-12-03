@@ -19,9 +19,8 @@
         "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
       }
     },
-    "postgres": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-postgres", "${DATABASE_READONLY_URL}"]
+    "chama-postgres-readonly": {
+      "command": "/CAMINHO/ABSOLUTO/PARA/CHAMA_beckend/scripts/mcp-postgres.sh"
     },
     "docker": {
       "command": "uvx",

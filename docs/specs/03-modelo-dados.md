@@ -9,15 +9,21 @@
 ## 2. Entidades Principais (Domínio Inicial)
 
 ### `users`
-Armazena credenciais, papel de acesso e aceite legal (LGPD).
+Armazena credenciais, dados básicos de perfil, gamificação, papel de acesso e aceite legal (LGPD).
 - `id` (UUID, PK)
+- `full_name` (VARCHAR(150), NOT NULL) — *nome completo do usuário (V4)*
 - `email` (VARCHAR(254), UNIQUE, NOT NULL)
 - `password_hash` (TEXT, NOT NULL)
+- `bio` (TEXT, NULLABLE) — *biografia opcional do usuário (V4)*
+- `city` (VARCHAR(100), NULLABLE) — *cidade opcional do usuário (V4)*
+- `state_uf` (VARCHAR(2), NULLABLE) — *sigla UF de 2 letras opcional (V4)*
 - `role` (VARCHAR(20), CHECK IN `STUDENT`, `PARTNER`, `ADMIN`)
+- `xp_total` (BIGINT, NOT NULL, DEFAULT 0, CHECK >= 0) — *pontuação acumulada de gamificação (V4)*
+- `email_verified_at` (TIMESTAMPTZ, NULLABLE) — *timestamp de verificação do e-mail (V4)*
 - `is_active` (BOOLEAN, DEFAULT true)
-- `terms_version` (VARCHAR(32), NOT NULL) — *versão dos Termos de Uso/Privacidade aceitos*
-- `terms_accepted_at` (TIMESTAMPTZ, NOT NULL) — *timestamp do aceite legal*
-- `created_at`, `updated_at`, `deleted_at`
+- `terms_version` (VARCHAR(32), NULLABLE) — *versão dos Termos de Uso/Privacidade aceitos (obrigatório em `/auth/register`)*
+- `terms_accepted_at` (TIMESTAMPTZ, NULLABLE) — *timestamp do aceite legal (obrigatório em `/auth/register`)*
+- `created_at`, `updated_at`, `deleted_at` (*na criação, `updated_at` é gravado igual a `created_at`*)
 
 ### `student_profiles`
 Dados do jovem conectado à plataforma (minimização de dados pela LGPD).

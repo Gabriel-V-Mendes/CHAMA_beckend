@@ -13,6 +13,7 @@ import com.chama.backend.modules.event.model.Event;
 import com.chama.backend.modules.event.model.EventCategory;
 import com.chama.backend.modules.event.model.EventModality;
 import com.chama.backend.modules.event.model.EventRegistration;
+import com.chama.backend.modules.event.model.EventStatus;
 import com.chama.backend.modules.event.model.RegistrationStatus;
 import com.chama.backend.modules.event.repository.EventRegistrationRepository;
 import com.chama.backend.modules.event.repository.EventRepository;
@@ -111,12 +112,26 @@ class EventRegistrationServiceTest {
 	@Test
 	void shouldRejectWhenEventIsCancelled() {
 		Event event = publishedEvent(5);
-		ReflectionTestUtils.setField(event, "status", com.chama.backend.modules.event.model.EventStatus.CANCELLED);
+		ReflectionTestUtils.setField(event, "status", EventStatus.CANCELLED);
 		givenEvent(event);
 
 		assertThatThrownBy(() -> service.register(eventId, studentId))
 				.isInstanceOfSatisfying(
 						AppException.class, ex -> assertThat(ex.getCode()).isEqualTo("EVENT_REGISTRATION_CLOSED"));
+	}
+
+	/** Bloqueia inscrição de usuário que não tem papel STUDENT no banco (JWT desatualizado). */
+	@Test
+	void shouldRejectRegistrationWhenDatabaseRoleIsNotStudent() {
+		ReflectionTestUtils.setField(student, "role", UserRole.PARTNER);
+
+		assertThatThrownBy(() -> service.register(eventId, studentId))
+				.isInstanceOfSatisfying(
+						AppException.class,
+						ex -> {
+							assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+							assertThat(ex.getCode()).isEqualTo("FORBIDDEN");
+						});
 	}
 
 	/** Usuário inativo não consegue se inscrever. */
@@ -213,7 +228,7 @@ class EventRegistrationServiceTest {
 		Instant startsAt = Instant.now().plus(7, ChronoUnit.DAYS);
 		Event event =
 				new Event(
-						student,
+						newUser(UserRole.PARTNER),
 						"Workshop",
 						"Descrição.",
 						EventCategory.WORKSHOP,

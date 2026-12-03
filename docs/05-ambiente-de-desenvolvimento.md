@@ -38,16 +38,36 @@ sudo -u postgres psql -c "CREATE DATABASE chama OWNER chama_app;"
 - **macOS:** `brew install openjdk@25 postgresql@17` (ou SDKMAN para Java 25) e crie o role `chama_app` + database `chama`.
 - **Windows:** instale o JDK 25 (Adoptium/Temurin) e PostgreSQL 16+ pelo instalador oficial ou `winget`, e crie o role `chama_app` + database `chama`. Use `.\mvnw.cmd` no PowerShell.
 
-### Opção D — Banco Rápido via Docker (Qualquer SO)
-Se não quiser instalar PostgreSQL nativo na máquina:
+### Opção D — Ambiente Completo Reprodutível via Docker Compose (Recomendado para Colaboradores)
+Qualquer colaborador (Linux, macOS ou Windows com Docker) pode subir o **PostgreSQL 17 persistente + Backend Spring Boot (Java 25)** sem precisar instalar JDK ou PostgreSQL na máquina:
+
 ```bash
-docker run -d --name chama-postgres \
-  -e POSTGRES_DB=chama \
-  -e POSTGRES_USER=chama_app \
-  -e POSTGRES_PASSWORD=chama_dev_local_2026 \
-  -p 5432:5432 \
-  postgres:17-alpine
+# Subir banco PostgreSQL + API Spring Boot (compila a imagem na primeira vez)
+docker compose up --build -d
+
+# Acompanhar os logs da aplicação (incluindo migrações Flyway)
+docker compose logs -f app
+
+# Validar saúde da aplicação e conexão real com o PostgreSQL
+curl http://localhost:8080/health/live
+curl http://localhost:8080/health/ready
+
+# Derrubar os containers (mantém os dados no volume chama_postgres_data)
+docker compose down
+
+# Derrubar e resetar completamente o banco de dados local
+docker compose down -v
 ```
+
+Se preferir rodar o Java localmente pela IDE/Maven e usar apenas o banco PostgreSQL no Docker:
+```bash
+docker compose up -d postgres
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+> **Conexão no DBeaver / pgAdmin / `psql`:** host `localhost`, porta `5432` (ou `DB_PORT` customizada), database `postgres`, usuário `Mendes`, senha padrão dev `chama_dev_local_2026` (ou os valores definidos no seu `.env`).
+>
+> **Conflito de portas no host?** Sobrescreva no comando sem alterar a comunicação interna entre os containers: `DB_PORT=5433 SERVER_PORT=8090 docker compose up --build -d`.
 
 ---
 

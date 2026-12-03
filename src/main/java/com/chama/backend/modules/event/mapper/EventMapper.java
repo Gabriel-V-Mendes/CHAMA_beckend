@@ -4,10 +4,16 @@ import com.chama.backend.modules.event.dto.CreateEventRequest;
 import com.chama.backend.modules.event.dto.EventResponse;
 import com.chama.backend.modules.event.model.Event;
 import com.chama.backend.modules.user.model.User;
+import java.util.Locale;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
 public class EventMapper {
+
+	private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
+	private static final Set<String> LOWERCASE_PREPOSITIONS =
+			Set.of("da", "das", "de", "do", "dos", "e");
 
 	public Event toEntity(CreateEventRequest request, User organizer) {
 		return new Event(
@@ -16,7 +22,7 @@ public class EventMapper {
 				request.description(),
 				request.category(),
 				request.modality(),
-				request.city(),
+				normalizeCity(request.city()),
 				request.stateUf(),
 				request.address(),
 				request.onlineUrl(),
@@ -44,5 +50,30 @@ public class EventMapper {
 				event.getCapacity(),
 				event.getStatus(),
 				event.getCreatedAt());
+	}
+
+	/**
+	 * Normaliza nomes de cidade em capitalização consistente (Spec 06, seção 3), preservando
+	 * preposições em minúsculas após a primeira palavra (ex.: "são josé dos campos" -> "São José dos
+	 * Campos").
+	 */
+	static String normalizeCity(String city) {
+		if (city == null || city.isBlank()) {
+			return null;
+		}
+		String[] words = city.trim().replaceAll("\\s+", " ").split(" ");
+		StringBuilder normalized = new StringBuilder();
+		for (int i = 0; i < words.length; i++) {
+			if (i > 0) {
+				normalized.append(' ');
+			}
+			String lower = words[i].toLowerCase(PT_BR);
+			if (i > 0 && LOWERCASE_PREPOSITIONS.contains(lower)) {
+				normalized.append(lower);
+			} else if (!lower.isEmpty()) {
+				normalized.append(lower.substring(0, 1).toUpperCase(PT_BR)).append(lower.substring(1));
+			}
+		}
+		return normalized.toString();
 	}
 }

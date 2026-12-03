@@ -1,5 +1,6 @@
 package com.chama.backend.modules.auth.dto;
 
+import com.chama.backend.core.validation.MaxUtf8Bytes;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -19,6 +20,7 @@ public record RegisterRequest(
 
 		@NotBlank(message = "Senha é obrigatória")
 		@Size(min = 8, max = 72, message = "A senha deve ter entre 8 e 72 caracteres")
+		@MaxUtf8Bytes(value = 72, message = "A senha excede o limite máximo de 72 bytes UTF-8")
 		@Pattern(
 				regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).+$",
 				message = "A senha deve conter letras maiúsculas, minúsculas, número e caractere especial")

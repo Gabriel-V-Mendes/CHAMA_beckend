@@ -11,7 +11,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Entidade de credenciais e papel de acesso do usuário (tabela users). */
+/** Entidade de credenciais, perfil base, gamificação e papel de acesso do usuário (tabela users). */
 @Entity
 @Table(name = "users")
 public class User {
@@ -20,23 +20,41 @@ public class User {
 	@Column(name = "id", nullable = false, updatable = false)
 	private UUID id;
 
+	@Column(name = "full_name", nullable = false, length = 150)
+	private String fullName;
+
 	@Column(name = "email", nullable = false, unique = true, length = 254)
 	private String email;
 
 	@Column(name = "password_hash", nullable = false)
 	private String passwordHash;
 
+	@Column(name = "bio")
+	private String bio;
+
+	@Column(name = "city", length = 100)
+	private String city;
+
+	@Column(name = "state_uf", length = 2)
+	private String stateUf;
+
 	@Enumerated(EnumType.STRING)
 	@Column(name = "role", nullable = false, length = 20)
 	private UserRole role;
 
+	@Column(name = "xp_total", nullable = false)
+	private long xpTotal = 0L;
+
+	@Column(name = "email_verified_at")
+	private Instant emailVerifiedAt;
+
 	@Column(name = "is_active", nullable = false)
 	private boolean isActive = true;
 
-	@Column(name = "terms_version", nullable = false, length = 32)
+	@Column(name = "terms_version", length = 32)
 	private String termsVersion;
 
-	@Column(name = "terms_accepted_at", nullable = false)
+	@Column(name = "terms_accepted_at")
 	private Instant termsAcceptedAt;
 
 	@Column(name = "created_at", nullable = false, updatable = false)
@@ -50,17 +68,52 @@ public class User {
 
 	protected User() {}
 
+	/** Construtor para criação direta via POST /api/v1/users (xp_total iniciado em 0). */
+	public User(
+			String fullName,
+			String email,
+			String passwordHash,
+			String bio,
+			String city,
+			String stateUf,
+			UserRole role) {
+		this.fullName = fullName;
+		this.email = email;
+		this.passwordHash = passwordHash;
+		this.bio = bio;
+		this.city = city;
+		this.stateUf = stateUf;
+		this.role = role;
+		this.xpTotal = 0L;
+	}
+
+	/** Construtor para fluxo de registro com aceite explícito de termos (LGPD). */
+	public User(
+			String fullName,
+			String email,
+			String passwordHash,
+			String city,
+			UserRole role,
+			String termsVersion,
+			Instant termsAcceptedAt) {
+		this.fullName = fullName;
+		this.email = email;
+		this.passwordHash = passwordHash;
+		this.city = city;
+		this.role = role;
+		this.termsVersion = termsVersion;
+		this.termsAcceptedAt = termsAcceptedAt;
+		this.xpTotal = 0L;
+	}
+
+	/** Construtor de compatibilidade para cenários sem nome/cidade explícitos. */
 	public User(
 			String email,
 			String passwordHash,
 			UserRole role,
 			String termsVersion,
 			Instant termsAcceptedAt) {
-		this.email = email;
-		this.passwordHash = passwordHash;
-		this.role = role;
-		this.termsVersion = termsVersion;
-		this.termsAcceptedAt = termsAcceptedAt;
+		this(email, email, passwordHash, null, role, termsVersion, termsAcceptedAt);
 	}
 
 	@PrePersist
@@ -72,7 +125,7 @@ public class User {
 		if (this.createdAt == null) {
 			this.createdAt = now;
 		}
-		this.updatedAt = now;
+		this.updatedAt = this.createdAt;
 	}
 
 	@PreUpdate
@@ -84,6 +137,10 @@ public class User {
 		return id;
 	}
 
+	public String getFullName() {
+		return fullName;
+	}
+
 	public String getEmail() {
 		return email;
 	}
@@ -92,8 +149,28 @@ public class User {
 		return passwordHash;
 	}
 
+	public String getBio() {
+		return bio;
+	}
+
+	public String getCity() {
+		return city;
+	}
+
+	public String getStateUf() {
+		return stateUf;
+	}
+
 	public UserRole getRole() {
 		return role;
+	}
+
+	public long getXpTotal() {
+		return xpTotal;
+	}
+
+	public Instant getEmailVerifiedAt() {
+		return emailVerifiedAt;
 	}
 
 	public boolean isActive() {

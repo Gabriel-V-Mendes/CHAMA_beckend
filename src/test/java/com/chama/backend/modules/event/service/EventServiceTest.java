@@ -201,6 +201,125 @@ class EventServiceTest {
 						});
 	}
 
+	/** Bloqueia criação de evento por usuário rebaixado para STUDENT no banco (JWT desatualizado). */
+	@Test
+	void shouldRejectEventCreationWhenDatabaseRoleIsStudent() {
+		User demotedStudent =
+				new User("ex-parceiro@chama.org", "hash", UserRole.STUDENT, "2026-11", Instant.now());
+		ReflectionTestUtils.setField(demotedStudent, "id", organizerId);
+		when(userRepository.findById(organizerId)).thenReturn(Optional.of(demotedStudent));
+
+		assertThatThrownBy(() -> eventService.createEvent(presencialRequest(), organizerId))
+				.isInstanceOf(AppException.class)
+				.satisfies(
+						ex -> {
+							AppException appEx = (AppException) ex;
+							assertThat(appEx.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+							assertThat(appEx.getCode()).isEqualTo("FORBIDDEN");
+						});
+	}
+
+	/** Bloqueia publicação de evento por usuário rebaixado para STUDENT mesmo sendo criador original. */
+	@Test
+	void shouldRejectPublishWhenDatabaseRoleIsStudent() {
+		User demotedStudent =
+				new User("ex-parceiro@chama.org", "hash", UserRole.STUDENT, "2026-11", Instant.now());
+		ReflectionTestUtils.setField(demotedStudent, "id", organizerId);
+		when(userRepository.findById(organizerId)).thenReturn(Optional.of(demotedStudent));
+
+		assertThatThrownBy(() -> eventService.publishEvent(UUID.randomUUID(), organizerId))
+				.isInstanceOf(AppException.class)
+				.satisfies(
+						ex -> {
+							AppException appEx = (AppException) ex;
+							assertThat(appEx.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+							assertThat(appEx.getCode()).isEqualTo("FORBIDDEN");
+						});
+	}
+
+	/** Bloqueia registration_closes_at posterior ao início do evento ou no passado. */
+	@Test
+	void shouldRejectRegistrationClosesAtAfterStartsAtOrInPast() {
+		when(userRepository.findById(organizerId)).thenReturn(Optional.of(partnerOrganizer));
+
+		Instant startsAt = Instant.now().plus(5, ChronoUnit.DAYS);
+		CreateEventRequest afterStart =
+				new CreateEventRequest(
+						"Workshop",
+						"Descrição.",
+						EventCategory.WORKSHOP,
+						EventModality.PRESENCIAL,
+						"Porto Alegre",
+						"RS",
+						null,
+						null,
+						startsAt,
+						startsAt.plusSeconds(7200),
+						startsAt.plusSeconds(3600),
+						null);
+
+		assertThatThrownBy(() -> eventService.createEvent(afterStart, organizerId))
+				.isInstanceOf(AppException.class)
+				.satisfies(
+						ex -> {
+							AppException appEx = (AppException) ex;
+							assertThat(appEx.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+							assertThat(appEx.getCode()).isEqualTo("EVENT_INVALID_DATE_RANGE");
+						});
+
+		CreateEventRequest inPast =
+				new CreateEventRequest(
+						"Workshop",
+						"Descrição.",
+						EventCategory.WORKSHOP,
+						EventModality.PRESENCIAL,
+						"Porto Alegre",
+						"RS",
+						null,
+						null,
+						startsAt,
+						startsAt.plusSeconds(7200),
+						Instant.now().minusSeconds(60),
+						null);
+
+		assertThatThrownBy(() -> eventService.createEvent(inPast, organizerId))
+				.isInstanceOf(AppException.class)
+				.satisfies(
+						ex -> {
+							AppException appEx = (AppException) ex;
+							assertThat(appEx.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+							assertThat(appEx.getCode()).isEqualTo("EVENT_INVALID_DATE_RANGE");
+						});
+	}
+
+	/** Normaliza a capitalização do nome da cidade conforme Spec 06 (preservando preposições). */
+	@Test
+	void shouldNormalizeCityCapitalization() {
+		when(userRepository.findById(organizerId)).thenReturn(Optional.of(partnerOrganizer));
+		when(eventRepository.save(any(Event.class))).thenAnswer(inv -> inv.getArgument(0));
+
+		Instant startsAt = Instant.now().plus(5, ChronoUnit.DAYS);
+		CreateEventRequest request =
+				new CreateEventRequest(
+						"Workshop",
+						"Descrição.",
+						EventCategory.WORKSHOP,
+						EventModality.PRESENCIAL,
+						"  são   josé   DOS campos ",
+						"sp",
+						null,
+						null,
+						startsAt,
+						startsAt.plusSeconds(7200),
+						null,
+						30);
+
+		EventResponse response = eventService.createEvent(request, organizerId);
+
+		assertThat(response.city()).isEqualTo("São José dos Campos");
+		assertThat(response.stateUf()).isEqualTo("SP");
+	}
+
 	private CreateEventRequest presencialRequest() {
 		Instant startsAt = Instant.now().plus(5, ChronoUnit.DAYS);
 		return new CreateEventRequest(
