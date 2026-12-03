@@ -38,6 +38,9 @@ public class User {
 	@Column(name = "state_uf", length = 2)
 	private String stateUf;
 
+	@Column(name = "avatar_url", length = 500)
+	private String avatarUrl;
+
 	@Enumerated(EnumType.STRING)
 	@Column(name = "role", nullable = false, length = 20)
 	private UserRole role;
@@ -133,6 +136,38 @@ public class User {
 		this.updatedAt = Instant.now();
 	}
 
+	/** Atualiza campos editáveis do perfil pelo próprio titular (/usuario). */
+	public void updateProfile(
+			String fullName, String bio, String city, String stateUf, String avatarUrl) {
+		this.fullName = fullName;
+		this.bio = bio;
+		this.city = city;
+		this.stateUf = stateUf;
+		this.avatarUrl = avatarUrl;
+	}
+
+	/** Incrementa pontuação de gamificação (XP) preservando invariante >= 0. */
+	public void addXp(int xp) {
+		if (xp > 0) {
+			this.xpTotal += xp;
+		}
+	}
+
+	/**
+	 * Anonimiza PII e desativa a conta em atendimento ao Art. 18 da LGPD (exclusão definitiva pelo
+	 * titular), preservando integridade referencial de registros agregados.
+	 */
+	public void anonymizeAndDeactivate(Instant now) {
+		this.fullName = "Usuário anonimizado";
+		this.email = "deleted-" + this.id + "@anonymized.invalid";
+		this.bio = null;
+		this.city = null;
+		this.stateUf = null;
+		this.avatarUrl = null;
+		this.isActive = false;
+		this.deletedAt = now;
+	}
+
 	public UUID getId() {
 		return id;
 	}
@@ -159,6 +194,10 @@ public class User {
 
 	public String getStateUf() {
 		return stateUf;
+	}
+
+	public String getAvatarUrl() {
+		return avatarUrl;
 	}
 
 	public UserRole getRole() {

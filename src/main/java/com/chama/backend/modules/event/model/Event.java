@@ -53,6 +53,9 @@ public class Event {
 	@Column(name = "online_url", length = 500)
 	private String onlineUrl;
 
+	@Column(name = "cover_image_url", length = 500)
+	private String coverImageUrl;
+
 	@Column(name = "starts_at", nullable = false)
 	private Instant startsAt;
 
@@ -112,6 +115,40 @@ public class Event {
 
 	public void publish() {
 		this.status = EventStatus.PUBLISHED;
+	}
+
+	public void cancel() {
+		this.status = EventStatus.CANCELLED;
+	}
+
+	/** Atualiza os campos editáveis de um evento em rascunho. */
+	public void updateDetails(
+			String title,
+			String description,
+			EventCategory category,
+			EventModality modality,
+			String city,
+			String stateUf,
+			String address,
+			String onlineUrl,
+			String coverImageUrl,
+			Instant startsAt,
+			Instant endsAt,
+			Instant registrationClosesAt,
+			Integer capacity) {
+		this.title = title;
+		this.description = description;
+		this.category = category;
+		this.modality = modality;
+		this.city = city;
+		this.stateUf = stateUf;
+		this.address = address;
+		this.onlineUrl = onlineUrl;
+		this.coverImageUrl = coverImageUrl;
+		this.startsAt = startsAt;
+		this.endsAt = endsAt;
+		this.registrationClosesAt = registrationClosesAt;
+		this.capacity = capacity;
 	}
 
 	/** Retorna o prazo efetivo de encerramento das inscrições (nunca posterior ao início do evento). */
@@ -177,6 +214,10 @@ public class Event {
 
 	public String getOnlineUrl() {
 		return onlineUrl;
+	}
+
+	public String getCoverImageUrl() {
+		return coverImageUrl;
 	}
 
 	public Instant getStartsAt() {

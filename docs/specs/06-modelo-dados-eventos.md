@@ -34,14 +34,15 @@
   ou `ADMIN` (validado no `EventService`, não é um `CHECK` de banco porque `role` vive em `users`)
 - `title` (VARCHAR(150), NOT NULL)
 - `description` (TEXT, NOT NULL)
-- `category` (VARCHAR(30), NOT NULL, CHECK IN `WORKSHOP`, `PALESTRA`, `HACKATHON`, `MENTORIA`,
-  `VISITA_TECNICA`, `FEIRA`, `OUTRO`)
+- `category` (VARCHAR(30), NOT NULL, CHECK IN `IDEATHON`, `WORKSHOP`, `PALESTRA`, `HACKATHON`, `MENTORIA`,
+  `VISITA_TECNICA`, `FEIRA`, `OUTRO`) — *`IDEATHON` adicionado na V6*
 - `modality` (VARCHAR(20), NOT NULL, DEFAULT `PRESENCIAL`, CHECK IN `PRESENCIAL`, `ONLINE`, `HIBRIDO`)
 - `city` (VARCHAR(100), NULLABLE) — nome livre da cidade, ex.: `Porto Alegre`; obrigatório quando
   `modality` != `ONLINE`
 - `state_uf` (VARCHAR(2), NULLABLE) — sigla da UF, ex.: `RS`; obrigatório junto com `city`
 - `address` (VARCHAR(255), NULLABLE) — rua/local do evento, texto livre
 - `online_url` (VARCHAR(500), NULLABLE) — link de acesso; obrigatório quando `modality` != `PRESENCIAL`
+- `cover_image_url` (VARCHAR(500), NULLABLE) — *imagem de capa opcional adicionada na V6*
 - `starts_at` (TIMESTAMPTZ, NOT NULL)
 - `ends_at` (TIMESTAMPTZ, NOT NULL) — `CHECK (ends_at > starts_at)`
 - `registration_closes_at` (TIMESTAMPTZ, NULLABLE) — se nulo, inscrições ficam abertas até `starts_at`

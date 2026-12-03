@@ -35,6 +35,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -81,6 +83,10 @@ public class SecurityConfig {
 										.frameOptions(FrameOptionsConfig::deny)
 										.httpStrictTransportSecurity(
 												hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31536000))
+										.referrerPolicy(ref -> ref.policy(ReferrerPolicy.NO_REFERRER))
+										.addHeaderWriter(
+												new StaticHeadersWriter(
+														"Permissions-Policy", "geolocation=(), microphone=(), camera=()"))
 										.contentSecurityPolicy(
 												csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'")))
 				.authorizeHttpRequests(
@@ -91,14 +97,39 @@ public class SecurityConfig {
 												"/api/v1/auth/register",
 												"/api/v1/auth/login",
 												"/api/v1/auth/refresh",
-												"/api/v1/auth/logout")
+												"/api/v1/auth/logout",
+												"/api/v1/contact-messages",
+												"/api/v1/quizzes/*/attempts",
+												"/api/v1/partner-companies/register")
 										.permitAll()
+										.requestMatchers(
+												HttpMethod.GET,
+												"/api/v1/events/managed",
+												"/api/v1/partner-companies/me",
+												"/api/v1/partner-companies/admin",
+												"/api/v1/opportunities/managed")
+										.authenticated()
 										.requestMatchers(
 												HttpMethod.GET,
 												"/health/live",
 												"/health/ready",
 												"/api/health",
-												"/actuator/health")
+												"/actuator/health",
+												"/api/v1/events",
+												"/api/v1/events/*",
+												"/api/v1/quizzes",
+												"/api/v1/quizzes/*",
+												"/api/v1/stories",
+												"/api/v1/partners",
+												"/api/v1/impact-metrics",
+												"/api/v1/support-resources",
+												"/api/v1/faqs",
+												"/api/v1/legal-documents/current",
+												"/api/v1/partner-companies",
+												"/api/v1/partner-companies/*",
+												"/api/v1/partner-companies/*/opportunities",
+												"/api/v1/opportunities",
+												"/api/v1/opportunities/*")
 										.permitAll()
 										.anyRequest()
 										.authenticated())
