@@ -2,6 +2,7 @@ package com.chama.backend.modules.event.repository;
 
 import com.chama.backend.modules.event.model.EventRegistration;
 import com.chama.backend.modules.event.model.RegistrationStatus;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -10,9 +11,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** Repositório de inscrições de usuários em eventos (Spec 06). */
 public interface EventRegistrationRepository extends JpaRepository<EventRegistration, UUID> {
 
 	Optional<EventRegistration> findByEventIdAndUserId(UUID eventId, UUID userId);
@@ -22,6 +25,14 @@ public interface EventRegistrationRepository extends JpaRepository<EventRegistra
 	long countByEventIdAndStatus(UUID eventId, RegistrationStatus status);
 
 	long countByStatus(RegistrationStatus status);
+
+	/** Cancela em lote todas as inscrições confirmadas quando o evento é cancelado pelo organizador. */
+	@Modifying(clearAutomatically = true, flushAutomatically = true)
+	@Query(
+			"UPDATE EventRegistration r SET r.status = com.chama.backend.modules.event.model.RegistrationStatus.CANCELLED, "
+					+ "r.cancelledAt = :now, r.updatedAt = :now "
+					+ "WHERE r.event.id = :eventId AND r.status = com.chama.backend.modules.event.model.RegistrationStatus.CONFIRMED")
+	int cancelAllConfirmedByEventId(@Param("eventId") UUID eventId, @Param("now") Instant now);
 
 	/** Lista inscrições do usuário com fetch explícito do evento para evitar N+1 na página /usuario. */
 	@EntityGraph(attributePaths = {"event"})

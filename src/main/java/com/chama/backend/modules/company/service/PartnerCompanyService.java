@@ -18,6 +18,7 @@ import com.chama.backend.modules.company.model.CompanyVerificationStatus;
 import com.chama.backend.modules.company.model.PartnerCompany;
 import com.chama.backend.modules.company.repository.PartnerCompanyRepository;
 import com.chama.backend.modules.company.repository.PartnerOpportunityRepository;
+import com.chama.backend.modules.content.repository.LegalDocumentRepository;
 import com.chama.backend.modules.event.mapper.EventMapper;
 import com.chama.backend.modules.user.model.User;
 import com.chama.backend.modules.user.model.UserRole;
@@ -48,11 +49,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class PartnerCompanyService {
 
 	private static final Logger log = LoggerFactory.getLogger(PartnerCompanyService.class);
+	/** Slugs reservados que colidiriam com rotas estáticas de /api/v1/partner-companies/*. */
+	private static final java.util.Set<String> RESERVED_SLUGS =
+			java.util.Set.of("me", "admin", "register");
 
 	private final PartnerCompanyRepository companyRepository;
 	private final PartnerOpportunityRepository opportunityRepository;
 	private final UserRepository userRepository;
 	private final RefreshTokenRepository refreshTokenRepository;
+	private final LegalDocumentRepository legalDocumentRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenService jwtTokenService;
 	private final SensitiveDataCryptoService cryptoService;
@@ -62,6 +67,7 @@ public class PartnerCompanyService {
 			PartnerOpportunityRepository opportunityRepository,
 			UserRepository userRepository,
 			RefreshTokenRepository refreshTokenRepository,
+			LegalDocumentRepository legalDocumentRepository,
 			PasswordEncoder passwordEncoder,
 			JwtTokenService jwtTokenService,
 			SensitiveDataCryptoService cryptoService) {
@@ -69,6 +75,7 @@ public class PartnerCompanyService {
 		this.opportunityRepository = opportunityRepository;
 		this.userRepository = userRepository;
 		this.refreshTokenRepository = refreshTokenRepository;
+		this.legalDocumentRepository = legalDocumentRepository;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtTokenService = jwtTokenService;
 		this.cryptoService = cryptoService;
@@ -80,6 +87,8 @@ public class PartnerCompanyService {
 	 */
 	@Transactional
 	public PartnerCompanyAuthResponse register(RegisterPartnerCompanyRequest request) {
+		validateCurrentTermsVersion(request.termsVersion());
+
 		String normalizedCnpj = ValidCnpjValidator.normalizeDigits(request.cnpj());
 		String cnpjHash = cryptoService.blindIndex(normalizedCnpj);
 
@@ -104,6 +113,8 @@ public class PartnerCompanyService {
 						UserRole.PARTNER,
 						request.termsVersion(),
 						now);
+		ownerUser.updateProfile(
+				request.companyName(), null, normalizedCity, request.stateUf(), request.logoUrl());
 		try {
 			ownerUser = userRepository.saveAndFlush(ownerUser);
 		} catch (DataIntegrityViolationException ex) {
@@ -184,7 +195,8 @@ public class PartnerCompanyService {
 						predicates.add(
 								cb.like(
 										cb.lower(root.get("industry")),
-										"%" + industry.trim().toLowerCase(Locale.ROOT) + "%"));
+										"%" + escapeLike(industry.trim().toLowerCase(Locale.ROOT)) + "%",
+										'\\'));
 					}
 					if (stateUf != null && !stateUf.isBlank()) {
 						predicates.add(
@@ -194,13 +206,15 @@ public class PartnerCompanyService {
 						predicates.add(
 								cb.like(
 										cb.lower(root.get("city")),
-										"%" + city.trim().toLowerCase(Locale.ROOT) + "%"));
+										"%" + escapeLike(city.trim().toLowerCase(Locale.ROOT)) + "%",
+										'\\'));
 					}
 					if (queryText != null && !queryText.isBlank()) {
 						predicates.add(
 								cb.like(
 										cb.lower(root.get("companyName")),
-										"%" + queryText.trim().toLowerCase(Locale.ROOT) + "%"));
+										"%" + escapeLike(queryText.trim().toLowerCase(Locale.ROOT)) + "%",
+										'\\'));
 					}
 					return cb.and(predicates.toArray(Predicate[]::new));
 				};
@@ -233,30 +247,35 @@ public class PartnerCompanyService {
 		return toPrivateResponse(company);
 	}
 
-	/** Atualiza os campos editáveis do perfil da própria empresa parceira. */
+	/** Atualiza os campos editáveis do perfil da própria empresa parceira e sincroniza a conta base. */
 	@Transactional
 	public PartnerCompanyPrivateResponse updateMyCompany(
 			UUID callerId, UpdatePartnerCompanyProfileRequest request) {
-		requireActivePartner(callerId);
+		User owner = requireActivePartner(callerId);
 		PartnerCompany company =
 				companyRepository
 						.findByOwnerUserIdAndDeletedAtIsNull(callerId)
 						.orElseThrow(
 								() -> AppException.notFound("COMPANY_NOT_FOUND", "Perfil de empresa não encontrado."));
 
+		String normalizedCity = EventMapper.normalizeCity(request.city());
 		company.updateProfile(
 				request.companyName(),
 				request.logoUrl(),
 				request.description(),
 				request.whatWeDo(),
 				request.industry(),
-				EventMapper.normalizeCity(request.city()),
+				normalizedCity,
 				request.stateUf(),
 				request.websiteUrl(),
 				request.linkedinUrl(),
 				request.instagramUrl(),
 				request.youtubeUrl());
 		company = companyRepository.saveAndFlush(company);
+
+		owner.updateProfile(
+				request.companyName(), owner.getBio(), normalizedCity, request.stateUf(), request.logoUrl());
+		userRepository.saveAndFlush(owner);
 
 		log.info("Perfil da empresa atualizado [company_id={}, caller_id={}]", company.getId(), callerId);
 		return toPrivateResponse(company);
@@ -388,12 +407,33 @@ public class PartnerCompanyService {
 			normalized = "empresa";
 		}
 		String base = normalized.length() > 80 ? normalized.substring(0, 80) : normalized;
-		String candidate = base;
-		while (companyRepository.existsBySlugIgnoreCase(candidate)) {
+		String candidate = RESERVED_SLUGS.contains(base) ? base + "-empresa" : base;
+		while (RESERVED_SLUGS.contains(candidate) || companyRepository.existsBySlugIgnoreCase(candidate)) {
 			String suffix = UUID.randomUUID().toString().substring(0, 6);
 			candidate = base + "-" + suffix;
 		}
 		return candidate;
+	}
+
+	/** Garante que a versão dos termos aceita no cadastro corresponda ao documento legal vigente. */
+	private void validateCurrentTermsVersion(String requestedVersion) {
+		legalDocumentRepository
+				.findFirstByIsCurrentTrueOrderByPublishedAtDesc()
+				.ifPresent(
+						currentDoc -> {
+							if (!currentDoc.getVersion().equals(requestedVersion)) {
+								throw AppException.unprocessable(
+										"OUTDATED_TERMS_VERSION",
+										"A versão dos termos informada não corresponde à versão vigente ("
+												+ currentDoc.getVersion()
+												+ ").");
+							}
+						});
+	}
+
+	/** Escapa curingas do operador SQL LIKE ('\', '%', '_') para busca literal segura. */
+	private static String escapeLike(String raw) {
+		return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 	}
 
 	private PartnerCompanyPublicResponse toPublicResponse(PartnerCompany company) {

@@ -10,6 +10,7 @@ import com.chama.backend.modules.auth.dto.RegisterRequest;
 import com.chama.backend.modules.auth.dto.UserSummaryResponse;
 import com.chama.backend.modules.auth.model.RefreshToken;
 import com.chama.backend.modules.auth.repository.RefreshTokenRepository;
+import com.chama.backend.modules.content.repository.LegalDocumentRepository;
 import com.chama.backend.modules.user.model.StudentProfile;
 import com.chama.backend.modules.user.model.User;
 import com.chama.backend.modules.user.model.UserRole;
@@ -40,6 +41,7 @@ public class AuthService {
 	private final UserRepository userRepository;
 	private final StudentProfileRepository studentProfileRepository;
 	private final RefreshTokenRepository refreshTokenRepository;
+	private final LegalDocumentRepository legalDocumentRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenService jwtTokenService;
 	private final String dummyPasswordHash;
@@ -48,21 +50,24 @@ public class AuthService {
 			UserRepository userRepository,
 			StudentProfileRepository studentProfileRepository,
 			RefreshTokenRepository refreshTokenRepository,
+			LegalDocumentRepository legalDocumentRepository,
 			PasswordEncoder passwordEncoder,
 			JwtTokenService jwtTokenService) {
 		this.userRepository = userRepository;
 		this.studentProfileRepository = studentProfileRepository;
 		this.refreshTokenRepository = refreshTokenRepository;
+		this.legalDocumentRepository = legalDocumentRepository;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtTokenService = jwtTokenService;
 		// Hash dummy usado quando o e-mail não existe para manter tempo de resposta constante.
 		this.dummyPasswordHash = passwordEncoder.encode("ChamaDummy#2026!TimingSafe");
 	}
 
-	/** Cadastra novo estudante aplicando validação de menor de idade (LGPD Art. 14) e unicidade. */
+	/** Cadastra novo estudante aplicando validação de menor de idade (LGPD Art. 14), termos vigentes e unicidade. */
 	@Transactional
 	public AuthResponse register(RegisterRequest request) {
 		Instant now = Instant.now();
+		validateCurrentTermsVersion(request.termsVersion());
 		Instant guardianConsentAt =
 				resolveGuardianConsent(request.birthDate(), request.guardianConsent(), now);
 
@@ -247,6 +252,22 @@ public class AuthService {
 				user.getRole(),
 				user.isRepoCollaborator(),
 				city);
+	}
+
+	/** Garante que a versão dos termos aceita no cadastro corresponda ao documento legal vigente. */
+	private void validateCurrentTermsVersion(String requestedVersion) {
+		legalDocumentRepository
+				.findFirstByIsCurrentTrueOrderByPublishedAtDesc()
+				.ifPresent(
+						currentDoc -> {
+							if (!currentDoc.getVersion().equals(requestedVersion)) {
+								throw AppException.unprocessable(
+										"OUTDATED_TERMS_VERSION",
+										"A versão dos termos informada não corresponde à versão vigente ("
+												+ currentDoc.getVersion()
+												+ ").");
+							}
+						});
 	}
 
 	private AppException invalidCredentials() {

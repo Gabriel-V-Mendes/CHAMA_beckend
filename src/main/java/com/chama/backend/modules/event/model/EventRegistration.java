@@ -15,6 +15,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
+/** Entidade JPA de inscrição de participante em evento com chave única (event_id, user_id). */
 @Entity
 @Table(name = "event_registrations")
 public class EventRegistration {

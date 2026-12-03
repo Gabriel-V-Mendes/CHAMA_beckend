@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.chama.backend.core.security.JwtTokenService;
 import com.chama.backend.modules.auth.repository.RefreshTokenRepository;
 import com.chama.backend.modules.event.repository.EventRegistrationRepository;
 import com.chama.backend.modules.event.repository.EventRepository;
@@ -15,6 +16,7 @@ import com.chama.backend.modules.user.model.User;
 import com.chama.backend.modules.user.model.UserRole;
 import com.chama.backend.modules.user.repository.StudentProfileRepository;
 import com.chama.backend.modules.user.repository.UserRepository;
+import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,6 +60,11 @@ class UserIntegrationTest {
 	@Autowired
 	private UserRepository userRepository;
 
+	@Autowired
+	private JwtTokenService jwtTokenService;
+
+	private String adminToken;
+
 	@BeforeEach
 	void cleanDatabase() {
 		eventRegistrationRepository.deleteAll();
@@ -65,6 +72,63 @@ class UserIntegrationTest {
 		refreshTokenRepository.deleteAll();
 		studentProfileRepository.deleteAll();
 		userRepository.deleteAll();
+
+		User admin =
+				userRepository.saveAndFlush(
+						new User(
+								"Admin CHAMA",
+								"admin.setup@chama.org",
+								passwordEncoder.encode("ChamaAdmin@2026!"),
+								"Porto Alegre",
+								UserRole.ADMIN,
+								"2026-11",
+								Instant.now()));
+		adminToken = jwtTokenService.generateAccessToken(admin, Instant.now());
+	}
+
+	/** Garante bloqueio LGPD/BFLA: anônimo (401) e não-admin (403) não podem criar contas via POST /api/v1/users. */
+	@Test
+	void shouldBlockAnonymousAndNonAdminAccessToCreateUser() throws Exception {
+		String body =
+				"""
+				{
+				  "full_name": "Tentativa Bypass",
+				  "email": "bypass@exemplo.org",
+				  "password": "Chama@2026Strong",
+				  "role": "partner"
+				}
+				""";
+
+		mockMvc
+				.perform(
+						post("/api/v1/users")
+								.with(remoteIp("10.20.0.10"))
+								.contentType(MediaType.APPLICATION_JSON)
+								.content(body))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
+
+		User student =
+				userRepository.saveAndFlush(
+						new User(
+								"Estudante",
+								"estudante.bloqueado@chama.org",
+								passwordEncoder.encode("Chama@2026Strong"),
+								"Recife",
+								UserRole.STUDENT,
+								"2026-11",
+								Instant.now()));
+		String studentToken = jwtTokenService.generateAccessToken(student, Instant.now());
+
+		mockMvc
+				.perform(
+						post("/api/v1/users")
+								.with(remoteIp("10.20.0.11"))
+								.header("Authorization", "Bearer " + studentToken)
+								.contentType(MediaType.APPLICATION_JSON)
+								.content(body))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
 	}
 
 	/** Cria usuário com todos os campos, valida 204, hash BCrypt, xp=0, created_at==updated_at e login. */
@@ -87,6 +151,7 @@ class UserIntegrationTest {
 				.perform(
 						post("/api/v1/users")
 								.with(remoteIp("10.20.0.1"))
+								.header("Authorization", "Bearer " + adminToken)
 								.contentType(MediaType.APPLICATION_JSON)
 								.content(createBody))
 				.andExpect(status().isNoContent())
@@ -164,6 +229,7 @@ class UserIntegrationTest {
 				.perform(
 						post("/api/v1/users")
 								.with(remoteIp("10.20.0.3"))
+								.header("Authorization", "Bearer " + adminToken)
 								.contentType(MediaType.APPLICATION_JSON)
 								.content(createBody))
 				.andExpect(status().isNoContent());
@@ -195,6 +261,7 @@ class UserIntegrationTest {
 				.perform(
 						post("/api/v1/users")
 								.with(remoteIp("10.20.0.4"))
+								.header("Authorization", "Bearer " + adminToken)
 								.contentType(MediaType.APPLICATION_JSON)
 								.content(body))
 				.andExpect(status().isUnprocessableContent())
@@ -220,6 +287,7 @@ class UserIntegrationTest {
 				.perform(
 						post("/api/v1/users")
 								.with(remoteIp("10.20.0.5"))
+								.header("Authorization", "Bearer " + adminToken)
 								.contentType(MediaType.APPLICATION_JSON)
 								.content(body))
 				.andExpect(status().isNoContent());
@@ -228,6 +296,7 @@ class UserIntegrationTest {
 				.perform(
 						post("/api/v1/users")
 								.with(remoteIp("10.20.0.6"))
+								.header("Authorization", "Bearer " + adminToken)
 								.contentType(MediaType.APPLICATION_JSON)
 								.content(body))
 				.andExpect(status().isConflict())
@@ -252,6 +321,7 @@ class UserIntegrationTest {
 				.perform(
 						post("/api/v1/users")
 								.with(remoteIp("10.20.0.7"))
+								.header("Authorization", "Bearer " + adminToken)
 								.contentType(MediaType.APPLICATION_JSON)
 								.content(body))
 				.andExpect(status().isBadRequest())
@@ -276,6 +346,7 @@ class UserIntegrationTest {
 				.perform(
 						post("/api/v1/users")
 								.with(remoteIp("10.20.0.8"))
+								.header("Authorization", "Bearer " + adminToken)
 								.contentType(MediaType.APPLICATION_JSON)
 								.content(body))
 				.andExpect(status().isUnprocessableContent())
@@ -300,6 +371,7 @@ class UserIntegrationTest {
 					.perform(
 							post("/api/v1/users")
 									.with(remoteIp("10.20.0.99"))
+									.header("Authorization", "Bearer " + adminToken)
 									.contentType(MediaType.APPLICATION_JSON)
 									.content(invalidBody))
 					.andExpect(status().isUnprocessableContent());
@@ -309,6 +381,7 @@ class UserIntegrationTest {
 				.perform(
 						post("/api/v1/users")
 								.with(remoteIp("10.20.0.99"))
+								.header("Authorization", "Bearer " + adminToken)
 								.contentType(MediaType.APPLICATION_JSON)
 								.content(invalidBody))
 				.andExpect(status().isTooManyRequests())

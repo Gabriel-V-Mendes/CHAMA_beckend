@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
+/** Conversor entre DTOs e entidades do domínio de eventos, incluindo normalização de cidade. */
 @Component
 public class EventMapper {
 
@@ -18,6 +19,7 @@ public class EventMapper {
 	private static final Set<String> LOWERCASE_PREPOSITIONS =
 			Set.of("da", "das", "de", "do", "dos", "e");
 
+	/** Converte o payload de criação de evento em entidade JPA pronta para persistência em DRAFT. */
 	public Event toEntity(CreateEventRequest request, User organizer) {
 		return new Event(
 				organizer,
@@ -35,6 +37,7 @@ public class EventMapper {
 				request.capacity());
 	}
 
+	/** Converte a entidade de evento para o DTO de gestão (criação, edição, publicação e cancelamento). */
 	public EventResponse toResponse(Event event) {
 		return new EventResponse(
 				event.getId(),
@@ -47,6 +50,7 @@ public class EventMapper {
 				event.getStateUf(),
 				event.getAddress(),
 				event.getOnlineUrl(),
+				event.getCoverImageUrl(),
 				event.getStartsAt(),
 				event.getEndsAt(),
 				event.getRegistrationClosesAt(),

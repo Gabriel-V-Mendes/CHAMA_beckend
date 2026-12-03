@@ -201,6 +201,7 @@ public class User {
 	public void anonymizeAndDeactivate(Instant now) {
 		this.fullName = "Usuário anonimizado";
 		this.email = "deleted-" + this.id + "@anonymized.invalid";
+		this.passwordHash = "!ANONYMIZED!";
 		this.bio = null;
 		this.city = null;
 		this.stateUf = null;

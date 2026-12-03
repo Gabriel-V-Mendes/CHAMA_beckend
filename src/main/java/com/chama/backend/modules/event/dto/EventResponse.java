@@ -6,6 +6,7 @@ import com.chama.backend.modules.event.model.EventStatus;
 import java.time.Instant;
 import java.util.UUID;
 
+/** DTO de resposta retornado na criação, atualização, publicação e cancelamento de eventos. */
 public record EventResponse(
 		UUID id,
 		UUID organizerId,
@@ -17,6 +18,7 @@ public record EventResponse(
 		String stateUf,
 		String address,
 		String onlineUrl,
+		String coverImageUrl,
 		Instant startsAt,
 		Instant endsAt,
 		Instant registrationClosesAt,

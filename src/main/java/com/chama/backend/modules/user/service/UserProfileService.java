@@ -3,12 +3,22 @@ package com.chama.backend.modules.user.service;
 import com.chama.backend.core.dto.PageResponse;
 import com.chama.backend.core.dto.PaginationParams;
 import com.chama.backend.core.exception.AppException;
+import com.chama.backend.core.security.SensitiveDataCryptoService;
 import com.chama.backend.modules.auth.repository.RefreshTokenRepository;
+import com.chama.backend.modules.company.model.PartnerCompany;
+import com.chama.backend.modules.company.repository.PartnerCompanyRepository;
+import com.chama.backend.modules.company.repository.PartnerOpportunityRepository;
 import com.chama.backend.modules.event.dto.UserEventRegistrationResponse;
 import com.chama.backend.modules.event.model.Event;
 import com.chama.backend.modules.event.model.EventRegistration;
 import com.chama.backend.modules.event.repository.EventRegistrationRepository;
+import com.chama.backend.modules.quiz.dto.UserQuizAttemptSummaryResponse;
+import com.chama.backend.modules.quiz.repository.QuizAttemptRepository;
 import com.chama.backend.modules.user.dto.UpdateUserProfileRequest;
+import com.chama.backend.modules.user.dto.UserDataExportResponse;
+import com.chama.backend.modules.user.dto.UserDataExportResponse.LegalConsentExport;
+import com.chama.backend.modules.user.dto.UserDataExportResponse.PartnerCompanyExport;
+import com.chama.backend.modules.user.dto.UserDataExportResponse.StudentProfileExport;
 import com.chama.backend.modules.user.dto.UserProfileResponse;
 import com.chama.backend.modules.user.model.StudentProfile;
 import com.chama.backend.modules.user.model.User;
@@ -36,18 +46,30 @@ public class UserProfileService {
 	private final EventRegistrationRepository eventRegistrationRepository;
 	private final RefreshTokenRepository refreshTokenRepository;
 	private final RepositoryCollaboratorRepository repositoryCollaboratorRepository;
+	private final PartnerCompanyRepository partnerCompanyRepository;
+	private final PartnerOpportunityRepository partnerOpportunityRepository;
+	private final QuizAttemptRepository quizAttemptRepository;
+	private final SensitiveDataCryptoService cryptoService;
 
 	public UserProfileService(
 			UserRepository userRepository,
 			StudentProfileRepository studentProfileRepository,
 			EventRegistrationRepository eventRegistrationRepository,
 			RefreshTokenRepository refreshTokenRepository,
-			RepositoryCollaboratorRepository repositoryCollaboratorRepository) {
+			RepositoryCollaboratorRepository repositoryCollaboratorRepository,
+			PartnerCompanyRepository partnerCompanyRepository,
+			PartnerOpportunityRepository partnerOpportunityRepository,
+			QuizAttemptRepository quizAttemptRepository,
+			SensitiveDataCryptoService cryptoService) {
 		this.userRepository = userRepository;
 		this.studentProfileRepository = studentProfileRepository;
 		this.eventRegistrationRepository = eventRegistrationRepository;
 		this.refreshTokenRepository = refreshTokenRepository;
 		this.repositoryCollaboratorRepository = repositoryCollaboratorRepository;
+		this.partnerCompanyRepository = partnerCompanyRepository;
+		this.partnerOpportunityRepository = partnerOpportunityRepository;
+		this.quizAttemptRepository = quizAttemptRepository;
+		this.cryptoService = cryptoService;
 	}
 
 	/** Retorna o perfil completo seguro do usuário autenticado. */
@@ -56,6 +78,80 @@ public class UserProfileService {
 		User user = requireActiveUser(userId);
 		StudentProfile profile = studentProfileRepository.findByUserId(userId).orElse(null);
 		return toProfileResponse(user, profile);
+	}
+
+	/**
+	 * Exporta em formato JSON portátil todos os dados pessoais do titular autenticado (LGPD Art. 18,
+	 * V), omitindo hashes de senha, tokens de sessão e valores cifrados crus.
+	 */
+	@Transactional(readOnly = true)
+	public UserDataExportResponse exportMyData(UUID userId) {
+		User user = requireActiveUser(userId);
+		StudentProfile profile = studentProfileRepository.findByUserId(userId).orElse(null);
+		PartnerCompany company =
+				partnerCompanyRepository.findByOwnerUserIdAndDeletedAtIsNull(userId).orElse(null);
+
+		var registrations =
+				eventRegistrationRepository
+						.findByUserIdOrderByRegisteredAtDesc(userId, Pageable.unpaged())
+						.getContent()
+						.stream()
+						.map(this::toRegistrationResponse)
+						.toList();
+
+		var quizAttempts =
+				quizAttemptRepository
+						.findByUserIdOrderByCreatedAtDesc(userId, Pageable.unpaged())
+						.getContent()
+						.stream()
+						.map(
+								attempt ->
+										new UserQuizAttemptSummaryResponse(
+												attempt.getId(),
+												attempt.getQuiz().getId(),
+												attempt.getQuiz().getSlug(),
+												attempt.getQuiz().getTitle(),
+												attempt.getQuiz().getMode(),
+												attempt.getScore(),
+												attempt.getTotalQuestions(),
+												attempt.getRecommendedTrackCode(),
+												attempt.getXpAwarded(),
+												attempt.getCreatedAt()))
+						.toList();
+
+		StudentProfileExport studentExport =
+				profile != null
+						? new StudentProfileExport(
+								profile.getBirthDate(),
+								profile.getCity(),
+								profile.getNeighborhood(),
+								profile.getGuardianConsentAt())
+						: null;
+
+		PartnerCompanyExport companyExport =
+				company != null
+						? new PartnerCompanyExport(
+								company.getId(),
+								company.getSlug(),
+								company.getCompanyName(),
+								cryptoService.maskCnpjFromLast4(company.getCnpjLast4()),
+								cryptoService.decrypt(company.getCorporateEmailEncrypted()),
+								company.getIndustry(),
+								company.getCity(),
+								company.getStateUf(),
+								company.getVerificationStatus(),
+								company.getCreatedAt())
+						: null;
+
+		log.info("Exportação portátil de dados gerada (LGPD Art. 18) [user_id={}]", userId);
+		return new UserDataExportResponse(
+				Instant.now(),
+				toProfileResponse(user, profile),
+				new LegalConsentExport(user.getTermsVersion(), user.getTermsAcceptedAt()),
+				studentExport,
+				companyExport,
+				registrations,
+				quizAttempts);
 	}
 
 	/** Atualiza dados editáveis do perfil do próprio usuário (sem escalação de papel ou XP). */
@@ -118,6 +214,22 @@ public class UserProfileService {
 						profile -> {
 							profile.anonymize();
 							studentProfileRepository.saveAndFlush(profile);
+						});
+
+		// Garante consistência LGPD Art. 18 se uma conta PARTNER excluir-se via /api/v1/users/me:
+		// anonimiza dados sensíveis da empresa e arquiva oportunidades publicadas.
+		partnerCompanyRepository
+				.findByOwnerUserIdAndDeletedAtIsNull(userId)
+				.ifPresent(
+						company -> {
+							partnerOpportunityRepository.archiveAllByCompanyId(company.getId(), now);
+							String anonToken = "deleted-" + company.getId();
+							company.anonymizeAndDelete(
+									cryptoService.encrypt(anonToken),
+									cryptoService.blindIndex(anonToken),
+									cryptoService.encrypt(anonToken + "@anonymized.invalid"),
+									now);
+							partnerCompanyRepository.saveAndFlush(company);
 						});
 
 		refreshTokenRepository.revokeAllActiveByUserId(userId, now);

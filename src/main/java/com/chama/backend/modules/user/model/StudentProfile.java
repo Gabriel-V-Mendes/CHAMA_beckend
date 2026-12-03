@@ -90,9 +90,15 @@ public class StudentProfile {
 		this.neighborhood = neighborhood;
 	}
 
-	/** Anonimiza dados pessoais do estudante na exclusão definitiva de conta (LGPD Art. 18). */
+	/**
+	 * Anonimiza todos os dados pessoais do estudante na exclusão definitiva de conta (LGPD Art. 14 e
+	 * Art. 18), substituindo data de nascimento por data sentinela neutra (coluna NOT NULL) e limpando
+	 * metadados de consentimento e endereço.
+	 */
 	public void anonymize() {
 		this.fullName = "Usuário anonimizado";
+		this.birthDate = LocalDate.of(1900, 1, 1);
+		this.guardianConsentAt = null;
 		this.neighborhood = null;
 		this.city = "Anonimizado";
 	}

@@ -40,6 +40,7 @@ public class EventRegistrationService {
 		this.userRepository = userRepository;
 	}
 
+	/** Inscreve estudante ou administrador em um evento publicado, sob lock pessimista contra overbooking. */
 	@Transactional
 	public EventRegistrationResponse register(UUID eventId, UUID userId) {
 		User user =
@@ -160,7 +161,7 @@ public class EventRegistrationService {
 		UUID callerId = caller.getId();
 		return caller.getRole() == UserRole.ADMIN
 				|| registration.getUser().getId().equals(callerId)
-				|| event.getOrganizer().getId().equals(callerId);
+				|| (caller.getRole() == UserRole.PARTNER && event.getOrganizer().getId().equals(callerId));
 	}
 
 	private AppException registrationNotFound() {

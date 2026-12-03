@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** Repositório de perguntas de quizzes com contagem agrupada para evitar consultas N+1. */
 public interface QuizQuestionRepository extends JpaRepository<QuizQuestion, UUID> {
 
 	List<QuizQuestion> findAllByQuizIdOrderByDisplayOrderAsc(UUID quizId);

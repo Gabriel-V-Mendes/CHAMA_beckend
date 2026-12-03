@@ -8,6 +8,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+/** Repositório de mensagens enviadas pela página de contato (/contato) para triagem administrativa. */
 public interface ContactMessageRepository extends JpaRepository<ContactMessage, UUID> {
 
 	Page<ContactMessage> findAllByStatus(ContactMessageStatus status, Pageable pageable);
