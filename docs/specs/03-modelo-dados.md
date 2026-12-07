@@ -4,7 +4,9 @@
 - **Chaves Primárias:** `id` do tipo `UUID` (gerado via aplicação ou `gen_random_uuid()`).
 - **Auditoria Obrigatória:** Toda tabela de domínio deve conter `created_at` (`TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`) e `updated_at` (`TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`).
 - **Soft Delete (quando aplicável):** `deleted_at` (`TIMESTAMPTZ NULL`) para entidades que exigem histórico ou retenção controlada.
-- **Nomenclatura:** `snake_case`, tabelas no plural (`users`, `student_profiles`, `refresh_tokens`, `schools`, `opportunities`, `applications`).
+- **Nomenclatura:** `snake_case`, tabelas no plural (`users`, `student_profiles`, `refresh_tokens`, `events`, `event_registrations`, `contact_messages`, `quizzes`, `quiz_tracks`, `quiz_questions`, `quiz_options`, `quiz_attempts`, `stories`, `partners`, `support_resources`, `faq_items`, `legal_documents`, `partner_companies`, `partner_opportunities`, `repository_collaborators`).
+
+> Para o detalhamento completo das tabelas de eventos/inscrições e de empresas parceiras/oportunidades, consulte a [Spec 06 — Modelo de Dados: Eventos](./06-modelo-dados-eventos.md) e a [Spec 07 — Empresas Parceiras e Oportunidades](./07-empresas-parceiras-e-oportunidades.md).
 
 ## 2. Entidades Principais (Domínio Inicial)
 

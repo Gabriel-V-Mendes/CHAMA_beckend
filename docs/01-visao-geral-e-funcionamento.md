@@ -13,7 +13,8 @@ O repositório **`CHAMA_beckend`** é a API REST central da plataforma. Ele entr
 | :--- | :--- | :--- |
 | Linguagem | Java | **25** (Records imutáveis, tipagem forte) |
 | Framework Web & DI | Spring Boot | **4.2.0** (`webmvc`, `validation`, `actuator`) |
-| Segurança | Spring Security + OAuth2 Resource Server | **7.2.0** (JWT HS256 + BCrypt custo 12) |
+| Documentação API | SpringDoc OpenAPI 3 | **3.2.1** (`OpenApiConfig`, ativo apenas em `dev`) |
+| Segurança | Spring Security + OAuth2 Resource Server | **7.2.0** (JWT HS256 + BCrypt custo >= 12 + AES-256-GCM/HMAC-SHA256) |
 | Persistência | Spring Data JPA (Hibernate) | `ddl-auto=validate`, `open-in-view=false` |
 | Migrações de Banco | Flyway | Versionamento SQL automático no startup |
 | Banco de Dados | PostgreSQL | **16+ / 18** (H2 em modo PostgreSQL nos testes) |
@@ -62,6 +63,6 @@ flowchart LR
 
 ### Por que esse pipeline protege a aplicação?
 - **Rastreabilidade sem PII:** `RequestIdFilter` gera ou sanitiza `X-Request-Id` no início da chamada e limpa o `MDC` no `finally`.
-- **Proteção contra força bruta e spam:** `AuthRateLimitFilter` limita tentativas por IP com `Retry-After` dinâmico em uma lista fechada de rotas `POST` sensíveis (`/api/v1/auth/*`, `/api/v1/users`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/admin/collaborators/activate` e `/api/v1/quizzes/*/attempts`).
+- **Proteção contra força bruta e spam:** `AuthRateLimitFilter` limita tentativas por IP com `Retry-After` dinâmico em uma lista fechada de rotas `POST` sensíveis (`/api/v1/auth/*`, `/api/v1/users`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/admin/collaborators/activate`, `/api/v1/quizzes/*/attempts` e `/api/v1/events/*/registrations`).
 - **Anti-Mass Assignment:** Jackson está configurado com `fail-on-unknown-properties=true`, rejeitando imediatamente qualquer campo inesperado no JSON antes mesmo de chegar ao `Service`.
 - **Schema previsível:** `spring.jpa.hibernate.ddl-auto=validate` impede que o Hibernate altere tabelas por conta própria; apenas o Flyway modifica o banco.

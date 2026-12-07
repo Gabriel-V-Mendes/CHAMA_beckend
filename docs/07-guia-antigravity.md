@@ -9,10 +9,9 @@ Este repositório já inclui a estrutura de **Regras Globais, Agentes, Skills, S
 Verifique se o `.gitignore` ignora arquivos `.env*` locais e chaves privadas (mantendo apenas `*.example`):
 ```gitignore
 .env
-.env.*
-!.env.example
-!.env.mcp.example
-.antigravity/mcp/settings.json
+.env.local
+.env.*.local
+.env.mcp
 .antigravity/mcp/settings.local.json
 ```
 
@@ -67,5 +66,5 @@ Revise as alterações do meu branch atual antes de abrir o Pull Request.
 ### Investigar bug difícil (Backend + Root Cause)
 ```text
 @.antigravity/agents/backend.md @.antigravity/skills/debug-root-cause.md
-Investigue por que a validação de data de nascimento está falhando no fuso UTC.
+Investigue por que a validação de data de nascimento estava falhando entre 21h e 23h59 BRT antes da correção para America/Sao_Paulo.
 ```

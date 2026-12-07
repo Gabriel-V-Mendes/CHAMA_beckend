@@ -294,7 +294,7 @@ export async function apiFetch<T>(
 
 - **Minha empresa:** `GET /api/v1/partner-companies/me` (mostra `cnpj_masked`), `PATCH /api/v1/partner-companies/me`, `DELETE /api/v1/partner-companies/me`.
 - **Meus eventos:** `GET /api/v1/events/managed`, `POST /api/v1/events`, `PATCH /api/v1/events/{id}` (só `draft`), `POST /api/v1/events/{id}/publish`, `POST /api/v1/events/{id}/cancel`.
-- **Minhas oportunidades:** `GET /api/v1/opportunities/managed`, `POST /api/v1/opportunities`, `PATCH /api/v1/opportunities/{id}`, `POST /api/v1/opportunities/{id}/publish`, `POST /api/v1/opportunities/{id}/close`, `DELETE /api/v1/opportunities/{id}`.
+- **Minhas oportunidades:** `GET /api/v1/opportunities/managed`, `POST /api/v1/opportunities` *(exclusivo `PARTNER`)*, `PATCH /api/v1/opportunities/{id}`, `POST /api/v1/opportunities/{id}/publish`, `POST /api/v1/opportunities/{id}/close`, `DELETE /api/v1/opportunities/{id}`.
 
 ---
 

@@ -72,16 +72,16 @@
     sem revelar que o rascunho existe), `403 COMPANY_NOT_APPROVED` (parceiro corporativo ainda `pending_review` ou `suspended`), `422 EVENT_INVALID_STATUS_TRANSITION` (evento não está em
     `draft`), `422 EVENT_ALREADY_STARTED` (`starts_at` já passou), `400 INVALID_PARAMETER` (`event_id` não é UUID), `403 FORBIDDEN` (papel diferente de `partner`/`admin` no banco).
 - `POST /api/v1/events/{event_id}/cancel` (`200 OK`, autenticado — `PARTNER` dono ou `ADMIN`) — Cancela um evento em `draft` ou `published` e cancela em lote as inscrições `confirmed` associadas. Erros: `404 EVENT_NOT_FOUND`, `422 EVENT_INVALID_STATUS_TRANSITION`.
-- `POST /api/v1/events/{event_id}/registrations` (`201 Created`, autenticado — `STUDENT`) — Inscreve o
+- `POST /api/v1/events/{event_id}/registrations` (`201 Created`, autenticado — `STUDENT` ou `ADMIN`, com rate limit por IP) — Inscreve o
   usuário autenticado no evento. Sem corpo: o `user_id` vem sempre do token (nunca do payload).
   - Response: `{ "id", "event_id", "status", "registered_at" }` — `status` sempre `confirmed`.
   - Regras: evento precisa estar `published`, não removido, e dentro do prazo
     (`registration_closes_at`, ou `starts_at` se nulo). Inscrição cancelada anteriormente é reativada.
-    Capacidade validada sob lock da linha do evento (sem overbooking em concorrência).
+    Unicidade por `(event_id, user_id)` e capacidade validadas sob lock da linha do evento + constraint `UNIQUE` no banco (sem duplicidade nem overbooking em concorrência).
   - Erros de negócio: `404 EVENT_NOT_FOUND` (inexistente, removido ou `draft`),
     `422 EVENT_REGISTRATION_CLOSED` (prazo encerrado ou evento `cancelled`/`completed`),
     `409 ALREADY_REGISTERED`, `409 EVENT_FULL`, `400 INVALID_PARAMETER` (`event_id` não é UUID),
-    `403 FORBIDDEN` (papel diferente de `student`).
+    `403 FORBIDDEN` (papel diferente de `student`/`admin`), `429 RATE_LIMIT_EXCEEDED`.
 - `DELETE /api/v1/events/{event_id}/registrations/{registration_id}` (`204 No Content`, autenticado —
   dono da inscrição, `PARTNER` organizador do evento ou `ADMIN`) — Cancela a inscrição, liberando a
   vaga. A linha é mantida com `status = cancelled` e `cancelled_at` preenchido; uma nova inscrição do
@@ -169,3 +169,8 @@ Nunca retornar stack traces ou mensagens cruas de banco de dados.
 - `GET /health/live` — Verifica se o processo está de pé.
 - `GET /health/ready` — Verifica conectividade com banco de dados e dependências críticas.
 - `GET /api/health` — Endpoint legado mantido por retrocompatibilidade.
+
+## 7. Documentação Interativa (OpenAPI 3 / Swagger UI)
+- Todos os controllers REST são documentados com `@Tag`, `@Operation(summary, description)` e `@SecurityRequirement` (SpringDoc OpenAPI 3).
+- **Fail-closed em produção:** `springdoc.api-docs.enabled=false` e `springdoc.swagger-ui.enabled=false` em `application.properties` (cadeia HTTP dedicada sequer é registrada).
+- **Ambiente `dev` (`application-dev.properties`):** expõe `GET /v3/api-docs` e `GET /swagger-ui.html` (apenas `GET`, com headers de segurança e CSP isolada).

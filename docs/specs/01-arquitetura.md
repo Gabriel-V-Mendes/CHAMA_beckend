@@ -7,8 +7,9 @@ O **CHAMA** é uma iniciativa social e educacional voltada a conectar jovens de 
 - **Linguagem / Runtime:** Java 25
 - **Framework:** Spring Boot 4.2.0 (`webmvc`, `validation`, `actuator`, `data-jpa`, `security`, `oauth2-resource-server`)
 - **Banco de Dados:** PostgreSQL 16+ / 18
-- **ORM / Migrações:** Spring Data JPA (Hibernate) + Flyway
-- **Segurança:** Spring Security 7 (JWT HS256 via OAuth2 Resource Server + BCrypt custo >= 12)
+- **ORM / Migrações:** Spring Data JPA (Hibernate) + Flyway (`V1`–`V9`)
+- **Documentação API:** SpringDoc OpenAPI 3 (`springdoc-openapi-starter-webmvc-ui` 3.2.1 + `OpenApiConfig`, ativo apenas em `dev`)
+- **Segurança:** Spring Security 7 (JWT HS256 via OAuth2 Resource Server + BCrypt custo >= 12 + AES-256-GCM/HMAC-SHA256)
 - **Build:** Apache Maven (`./mvnw`)
 - **Observabilidade:** Logs estruturados com correlação `request_id`, Healthchecks (`/health/live`, `/health/ready`, `/actuator/health`)
 
@@ -17,7 +18,7 @@ O **CHAMA** é uma iniciativa social e educacional voltada a conectar jovens de 
 src/main/java/com/chama/backend/
 ├── ChamaBackendApplication.java
 ├── core/                  # Infraestrutura transversal (config, dto, exception, security, validation)
-│   ├── config/            # Properties tipadas (AppSecurityProperties) e conversores de enum
+│   ├── config/            # Properties tipadas (AppSecurityProperties), OpenApiConfig e conversores de enum
 │   ├── dto/               # PageResponse e PaginationParams ({items, meta})
 │   ├── exception/         # AppException, DatabaseConstraintUtils e GlobalExceptionHandler (RFC 7807)
 │   ├── security/          # RequestIdFilter, AuthRateLimitFilter, JWT, AES-256-GCM/HMAC e SecurityConfig

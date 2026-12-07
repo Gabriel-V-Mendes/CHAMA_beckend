@@ -11,8 +11,10 @@ import java.util.Locale;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.slf4j.MDC;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -56,8 +58,50 @@ public class SecurityConfig {
 		this.jsonMapper = jsonMapper;
 	}
 
+	/**
+	 * Cadeia dedicada para OpenAPI / Swagger UI, registrada apenas quando springdoc.api-docs.enabled=true
+	 * (perfil dev). Em produção o bean não é criado, mantendo a superfície fechada (fail-closed).
+	 */
+	@Bean
+	@Order(1)
+	@ConditionalOnProperty(name = "springdoc.api-docs.enabled", havingValue = "true")
+	public SecurityFilterChain openApiSecurityFilterChain(HttpSecurity http) {
+		return http.securityMatcher(
+						"/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")
+				.csrf(AbstractHttpConfigurer::disable)
+				.httpBasic(AbstractHttpConfigurer::disable)
+				.formLogin(AbstractHttpConfigurer::disable)
+				.sessionManagement(
+						session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+				.headers(
+						headers ->
+								headers
+										.contentTypeOptions(options -> {})
+										.frameOptions(FrameOptionsConfig::deny)
+										.referrerPolicy(ref -> ref.policy(ReferrerPolicy.NO_REFERRER))
+										.contentSecurityPolicy(
+												csp ->
+														csp.policyDirectives(
+																"default-src 'self'; script-src 'self' 'unsafe-inline'; "
+																		+ "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+																		+ "frame-ancestors 'none'")))
+				.authorizeHttpRequests(
+						auth ->
+								auth.requestMatchers(
+												HttpMethod.GET,
+												"/v3/api-docs",
+												"/v3/api-docs/**",
+												"/swagger-ui.html",
+												"/swagger-ui/**")
+										.permitAll()
+										.anyRequest()
+										.denyAll())
+				.build();
+	}
+
 	/** Cadeia principal de filtros HTTP stateless, CORS, headers OWASP e regras de autorização. */
 	@Bean
+	@Order(2)
 	public SecurityFilterChain securityFilterChain(HttpSecurity http) {
 		AuthRateLimitFilter rateLimitFilter =
 				new AuthRateLimitFilter(properties.authRateLimitPerMinute(), jsonMapper);

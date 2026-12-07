@@ -8,7 +8,11 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** Valida CNPJ brasileiro (14 dígitos + verificação matemática dos 2 dígitos verificadores). */
+/**
+ * Valida CNPJ brasileiro nos formatos numérico tradicional e alfanumérico oficial (IN RFB nº
+ * 2.229/2024: 12 caracteres alfanuméricos {@code [0-9A-Z]} + 2 dígitos verificadores numéricos
+ * calculados pelo módulo 11 com conversão {@code ASCII - 48}).
+ */
 @Documented
 @Constraint(validatedBy = ValidCnpjValidator.class)
 @Target({ElementType.FIELD, ElementType.PARAMETER, ElementType.RECORD_COMPONENT})

@@ -3,6 +3,7 @@ package com.chama.backend.modules.event.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -38,7 +39,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 /** Testes end-to-end da inscrição em eventos, incluindo controle de capacidade sob concorrência. */
 @SpringBootTest
@@ -64,12 +67,16 @@ class EventRegistrationIntegrationTest {
 	@Autowired
 	private JwtTokenService jwtTokenService;
 
+	private static final AtomicInteger TEST_IP_OCTET = new AtomicInteger(10);
+
 	private User organizer;
+	private String testClientIp;
 
 	@BeforeEach
 	void setUp() {
 		cleanDatabase();
 		organizer = saveUser("org-" + UUID.randomUUID() + "@chama.org", UserRole.PARTNER);
+		testClientIp = "198.51.100." + TEST_IP_OCTET.incrementAndGet();
 	}
 
 	@AfterEach
@@ -168,6 +175,95 @@ class EventRegistrationIntegrationTest {
 				.isEqualTo(capacity);
 	}
 
+	/**
+	 * Regressão de duplicidade sob concorrência: o mesmo estudante dispara N tentativas simultâneas
+	 * para o mesmo evento; exatamente 1 inscrição é confirmada e todas as demais recebem ALREADY_REGISTERED.
+	 */
+	@Test
+	void shouldAllowOnlyOneRegistrationWhenSameUserRegistersConcurrently() throws Exception {
+		int concurrentAttempts = 15;
+		Event event = savePublishedEvent(50);
+		UUID studentId = saveStudent().getId();
+
+		ExecutorService pool = Executors.newFixedThreadPool(concurrentAttempts);
+		CountDownLatch start = new CountDownLatch(1);
+		AtomicInteger succeeded = new AtomicInteger();
+		AtomicInteger alreadyRegistered = new AtomicInteger();
+		ConcurrentHashMap<String, Integer> unexpected = new ConcurrentHashMap<>();
+		try {
+			for (int i = 0; i < concurrentAttempts; i++) {
+				pool.submit(
+						() -> {
+							try {
+								start.await();
+								registrationService.register(event.getId(), studentId);
+								succeeded.incrementAndGet();
+							} catch (AppException ex) {
+								if ("ALREADY_REGISTERED".equals(ex.getCode())) {
+									alreadyRegistered.incrementAndGet();
+								} else {
+									unexpected.merge(ex.getCode(), 1, Integer::sum);
+								}
+							} catch (Exception ex) {
+								unexpected.merge(ex.getClass().getSimpleName(), 1, Integer::sum);
+							}
+							return null;
+						});
+			}
+			start.countDown();
+		} finally {
+			pool.shutdown();
+			assertThat(pool.awaitTermination(60, TimeUnit.SECONDS)).isTrue();
+		}
+
+		assertThat(unexpected).isEmpty();
+		assertThat(succeeded.get()).isEqualTo(1);
+		assertThat(alreadyRegistered.get()).isEqualTo(concurrentAttempts - 1);
+		assertThat(registrationRepository.count()).isEqualTo(1);
+		assertThat(registrationRepository.countByEventIdAndStatus(event.getId(), RegistrationStatus.CONFIRMED))
+				.isEqualTo(1);
+	}
+
+	/** Garante proteção contra rajadas (double-click/spam) com 429 RATE_LIMIT_EXCEEDED na inscrição. */
+	@Test
+	void shouldEnforceRateLimitOnEventRegistrationEndpoint() throws Exception {
+		Event event = savePublishedEvent(10);
+		String token = tokenFor(saveStudent());
+		String rateLimitedIp = "198.51.100.250";
+
+		mockMvc
+				.perform(
+						post("/api/v1/events/" + event.getId() + "/registrations")
+								.with(remoteIp(rateLimitedIp))
+								.header("Authorization", "Bearer " + token))
+				.andExpect(status().isCreated());
+
+		for (int i = 1; i < 20; i++) {
+			mockMvc
+					.perform(
+							post("/api/v1/events/" + event.getId() + "/registrations")
+									.with(remoteIp(rateLimitedIp))
+									.header("Authorization", "Bearer " + token))
+					.andExpect(status().isConflict())
+					.andExpect(jsonPath("$.error.code").value("ALREADY_REGISTERED"));
+		}
+
+		MvcResult rateLimited =
+				mockMvc
+						.perform(
+								post("/api/v1/events/" + event.getId() + "/registrations")
+										.with(remoteIp(rateLimitedIp))
+										.header("Authorization", "Bearer " + token))
+						.andExpect(status().isTooManyRequests())
+						.andExpect(header().exists("Retry-After"))
+						.andExpect(jsonPath("$.error.code").value("RATE_LIMIT_EXCEEDED"))
+						.andReturn();
+
+		long retryAfter = Long.parseLong(rateLimited.getResponse().getHeader("Retry-After"));
+		assertThat(retryAfter).isBetween(1L, 60L);
+		assertThat(registrationRepository.count()).isEqualTo(1);
+	}
+
 	/** Evento sem capacidade definida (NULL) aceita inscrições sem limite. */
 	@Test
 	void shouldAllowRegistrationWhenCapacityIsUnlimited() throws Exception {
@@ -200,6 +296,7 @@ class EventRegistrationIntegrationTest {
 		mockMvc
 				.perform(
 						post("/api/v1/events/nao-e-uuid/registrations")
+								.with(remoteIp(testClientIp))
 								.header("Authorization", "Bearer " + tokenFor(saveStudent())))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.error.code").value("INVALID_PARAMETER"));
@@ -248,7 +345,9 @@ class EventRegistrationIntegrationTest {
 		Event event = savePublishedEvent(10);
 
 		mockMvc
-				.perform(post("/api/v1/events/" + event.getId() + "/registrations"))
+				.perform(
+						post("/api/v1/events/" + event.getId() + "/registrations")
+								.with(remoteIp(testClientIp)))
 				.andExpect(status().isUnauthorized());
 	}
 
@@ -370,7 +469,15 @@ class EventRegistrationIntegrationTest {
 	private ResultActions register(UUID eventId, String token) throws Exception {
 		return mockMvc.perform(
 				post("/api/v1/events/" + eventId + "/registrations")
+						.with(remoteIp(testClientIp))
 						.header("Authorization", "Bearer " + token));
+	}
+
+	private RequestPostProcessor remoteIp(String ip) {
+		return request -> {
+			request.setRemoteAddr(ip);
+			return request;
+		};
 	}
 
 	private Event savePublishedEvent(Integer capacity) {

@@ -89,7 +89,7 @@ public class PartnerCompanyService {
 	public PartnerCompanyAuthResponse register(RegisterPartnerCompanyRequest request) {
 		validateCurrentTermsVersion(request.termsVersion());
 
-		String normalizedCnpj = ValidCnpjValidator.normalizeDigits(request.cnpj());
+		String normalizedCnpj = ValidCnpjValidator.normalize(request.cnpj());
 		String cnpjHash = cryptoService.blindIndex(normalizedCnpj);
 
 		if (userRepository.existsByEmailIgnoreCase(request.corporateEmail())) {

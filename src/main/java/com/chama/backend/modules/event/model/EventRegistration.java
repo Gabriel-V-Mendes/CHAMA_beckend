@@ -12,12 +12,18 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.UUID;
 
 /** Entidade JPA de inscrição de participante em evento com chave única (event_id, user_id). */
 @Entity
-@Table(name = "event_registrations")
+@Table(
+		name = "event_registrations",
+		uniqueConstraints =
+				@UniqueConstraint(
+						name = "uq_event_registrations_event_user",
+						columnNames = {"event_id", "user_id"}))
 public class EventRegistration {
 
 	@Id

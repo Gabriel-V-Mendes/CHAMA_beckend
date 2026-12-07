@@ -1,5 +1,7 @@
 package com.chama.backend.modules.health.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.sql.Connection;
 import java.time.Instant;
 import javax.sql.DataSource;
@@ -12,6 +14,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Endpoints de verificação de disponibilidade (liveness/readiness) da aplicação. */
 @RestController
+@Tag(
+		name = "Saúde da Aplicação",
+		description = "Sondas públicas de liveness, readiness com verificação de banco e health legado.")
 public class HealthController {
 
 	private static final Logger log = LoggerFactory.getLogger(HealthController.class);
@@ -24,12 +29,20 @@ public class HealthController {
 
 	/** Confirma que o processo da aplicação está ativo (liveness probe). */
 	@GetMapping("/health/live")
+	@Operation(
+			summary = "Verificar liveness da aplicação",
+			description = "Confirma que o processo HTTP da aplicação está respondendo.")
 	public ResponseEntity<LivenessResponse> live() {
 		return ResponseEntity.ok(new LivenessResponse("UP", "liveness", Instant.now().toString()));
 	}
 
 	/** Verifica conectividade real com o PostgreSQL antes de aceitar tráfego (readiness probe). */
 	@GetMapping("/health/ready")
+	@Operation(
+			summary = "Verificar readiness e conectividade com o banco",
+			description =
+					"Testa uma conexão real com o banco de dados JDBC antes de marcar a instância pronta "
+							+ "para tráfego.")
 	public ResponseEntity<ReadinessResponse> ready() {
 		try (Connection connection = dataSource.getConnection()) {
 			if (connection.isValid(2)) {
@@ -47,6 +60,9 @@ public class HealthController {
 
 	/** Endpoint legado mantido para compatibilidade com verificações iniciais. */
 	@GetMapping("/api/health")
+	@Operation(
+			summary = "Consultar health legado",
+			description = "Endpoint legado mantido por compatibilidade com verificações iniciais.")
 	public ResponseEntity<LegacyHealthResponse> legacyHealth() {
 		return ResponseEntity.ok(
 				new LegacyHealthResponse("UP", "chama-backend", Instant.now().toString()));

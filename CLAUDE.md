@@ -36,7 +36,7 @@ Modular monolith organized by domain under `src/main/java/com/chama/backend/`:
 
 ```
 core/                      # Cross-cutting infra — not domain-specific
-├── config/                # Typed @ConfigurationProperties (AppSecurityProperties) & WebEnumConverterConfig
+├── config/                # Typed @ConfigurationProperties (AppSecurityProperties), OpenApiConfig & WebEnumConverterConfig
 ├── dto/                   # PageResponse, PaginationParams
 ├── exception/             # AppException (domain), DatabaseConstraintUtils, GlobalExceptionHandler
 ├── security/              # RequestIdFilter, AuthRateLimitFilter, JwtTokenService, JwtSubjectExtractor, SensitiveDataCryptoService, SecurityConfig
@@ -58,7 +58,7 @@ routes or tables — those specs are the source of truth and code should not sil
   SHA-256 hashes in `refresh_tokens`, rotated on each use, with reuse detection.
 - `JwtTokenService` issues/decodes tokens; `SecurityConfig` wires the stateless filter chain, CORS,
   OWASP security headers, JSON 401/403 handlers, and maps the `role` claim to `ROLE_*`.
-- `AuthRateLimitFilter` throttles an explicit allowlist of sensitive POST endpoints (`/api/v1/auth/*`, `/api/v1/users`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/admin/collaborators/activate`, `/api/v1/quizzes/*/attempts`) per IP per 60s window (`429` with dynamic `Retry-After` on breach).
+- `AuthRateLimitFilter` throttles an explicit allowlist of sensitive POST endpoints (`/api/v1/auth/*`, `/api/v1/users`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/admin/collaborators/activate`, `/api/v1/quizzes/*/attempts`, `/api/v1/events/*/registrations`) per IP per 60s window (`429` with dynamic `Retry-After` on breach).
 - `RequestIdFilter` (highest precedence) sanitizes/generates `X-Request-Id`, puts it in MDC for log
   correlation, and echoes it in the response header and in every error envelope.
 - Login uses a dummy hash comparison on the "user not found" path to resist timing attacks.

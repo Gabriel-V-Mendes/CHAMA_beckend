@@ -8,10 +8,10 @@ Este guia resume o papel de cada arquivo do repositório (até a migração `V9`
 
 | Arquivo | O que faz |
 | :--- | :--- |
-| [`pom.xml`](../pom.xml) | Define Java 25, Spring Boot 4.2.0 e dependências (`webmvc`, `validation`, `actuator`, `data-jpa`, `flyway`, `postgresql`, `security`, `oauth2-resource-server`, `h2` para testes). |
+| [`pom.xml`](../pom.xml) | Define Java 25, Spring Boot 4.2.0 e dependências (`webmvc`, `validation`, `actuator`, `data-jpa`, `flyway`, `postgresql`, `security`, `oauth2-resource-server`, `springdoc-openapi-starter-webmvc-ui`, `h2` para testes). |
 | [`ChamaBackendApplication.java`](../src/main/java/com/chama/backend/ChamaBackendApplication.java) | Classe principal `@SpringBootApplication` com `@ConfigurationPropertiesScan` e `@EnableScheduling` para rotinas de retenção/limpeza. |
-| [`application.properties`](../src/main/resources/application.properties) | Configuração base de produção: datasource PostgreSQL via env vars (fail-fast sem `DB_PASSWORD` vazio), `ddl-auto=validate`, Flyway, Jackson `SNAKE_CASE` + `fail-on-unknown-properties=true`, parâmetros `app.security.*`, CORS sem `localhost` e Actuator restrito. |
-| [`application-dev.properties`](../src/main/resources/application-dev.properties) | Defaults locais apenas para perfil `dev` (chaves dev locais e CORS com `localhost:3000`/`5173`). |
+| [`application.properties`](../src/main/resources/application.properties) | Configuração base de produção: datasource PostgreSQL via env vars (fail-fast sem `DB_PASSWORD` vazio), `ddl-auto=validate`, Flyway, Jackson `SNAKE_CASE` + `fail-on-unknown-properties=true`, parâmetros `app.security.*`, CORS sem `localhost`, Actuator restrito e SpringDoc desabilitado por padrão (*fail-closed*). |
+| [`application-dev.properties`](../src/main/resources/application-dev.properties) | Defaults locais apenas para perfil `dev` (chaves dev locais, CORS com `localhost:3000`/`5173` e habilitação do Swagger UI / OpenAPI). |
 | [`application-test.properties`](../src/main/resources/application-test.properties) | Configura banco em memória H2 no modo PostgreSQL + Flyway para testes rápidos e isolados. |
 | [`.env.example`](../.env.example) e [`.env.mcp.example`](../.env.mcp.example) | Templates seguros das variáveis de ambiente da aplicação e do servidor MCP (nunca commitar `.env` ou `.env.mcp`). |
 | [`Dockerfile`](../Dockerfile) e [`.dockerignore`](../.dockerignore) | Build multi-stage com JDK 25 / JRE 25, JAR `root:chama` `440`, usuário não-root `chama` e healthcheck dinâmico. |
@@ -30,6 +30,7 @@ Este guia resume o papel de cada arquivo do repositório (até a migração `V9`
 
 ### `core/config/`
 - [`AppSecurityProperties.java`](../src/main/java/com/chama/backend/core/config/AppSecurityProperties.java) — `record` `@ConfigurationProperties("app.security")` validando entropia mínima (≥ 32 bytes) e separação NIST SP 800-57 entre `JWT_SECRET`, `DATA_ENCRYPTION_KEY`, `DATA_HASH_PEPPER` e `COLLABORATOR_BOOTSTRAP_TOKEN`, além de BCrypt ≥ 12, TTLs, CORS explícito e rate limit.
+- [`OpenApiConfig.java`](../src/main/java/com/chama/backend/core/config/OpenApiConfig.java) — Metadados OpenAPI 3 da API CHAMA e esquema de autenticação `bearerAuth` (`JWT`).
 - [`WebEnumConverterConfig.java`](../src/main/java/com/chama/backend/core/config/WebEnumConverterConfig.java) — Conversores de query params `snake_case` para enums de `event`, `contact`, `company` e `user`.
 
 ### `core/dto/`
@@ -37,16 +38,16 @@ Este guia resume o papel de cada arquivo do repositório (até a migração `V9`
 
 ### `core/security/`
 - [`RequestIdFilter.java`](../src/main/java/com/chama/backend/core/security/RequestIdFilter.java) — Filtro de mais alta precedência que sanitiza/gera `X-Request-Id`, popula o `MDC` e ecoa no header de resposta.
-- [`AuthRateLimitFilter.java`](../src/main/java/com/chama/backend/core/security/AuthRateLimitFilter.java) — Rate limit por IP para a lista explícita de rotas `POST` sensíveis (`/api/v1/auth/*`, `/api/v1/users`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/admin/collaborators/activate`, `/api/v1/quizzes/*/attempts`) com cap fail-closed de 10k chaves e `Retry-After` dinâmico.
+- [`AuthRateLimitFilter.java`](../src/main/java/com/chama/backend/core/security/AuthRateLimitFilter.java) — Rate limit por IP para a lista explícita de rotas `POST` sensíveis (`/api/v1/auth/*`, `/api/v1/users`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/admin/collaborators/activate`, `/api/v1/quizzes/*/attempts` e `/api/v1/events/*/registrations`) com cap fail-closed de 10k chaves e `Retry-After` dinâmico.
 - [`JwtTokenService.java`](../src/main/java/com/chama/backend/core/security/JwtTokenService.java) — Emite Access Tokens JWT (`HS256` com `role` e `is_repo_collaborator`), gera Refresh Tokens opacos (256 bits) e calcula hash `SHA-256`.
 - [`JwtSubjectExtractor.java`](../src/main/java/com/chama/backend/core/security/JwtSubjectExtractor.java) — Extrai e valida o UUID do `sub` do JWT (`401 INVALID_TOKEN` se inválido).
 - [`SensitiveDataCryptoService.java`](../src/main/java/com/chama/backend/core/security/SensitiveDataCryptoService.java) — Criptografia autenticada **AES-256-GCM** (`v1:<base64>`), blind index **HMAC-SHA256** com pepper e mascaramento seguro de CNPJ (`**.***.***/**XX-XX`).
-- [`SecurityConfig.java`](../src/main/java/com/chama/backend/core/security/SecurityConfig.java) — Cadeia HTTP stateless, precedência de rotas autenticadas antes de wildcards públicos, CORS, headers OWASP, handlers JSON `401`/`403`, BCrypt, `JwtEncoder`/`JwtDecoder` (com validação de `iss`) e `JwtAuthenticationConverter`.
+- [`SecurityConfig.java`](../src/main/java/com/chama/backend/core/security/SecurityConfig.java) — Cadeia HTTP stateless (`@Order(2)`), cadeia opcional `@Order(1)` (`openApiSecurityFilterChain`) ativa apenas quando `springdoc.api-docs.enabled=true`, precedência de rotas autenticadas antes de wildcards públicos, CORS, headers OWASP, handlers JSON `401`/`403`, BCrypt, `JwtEncoder`/`JwtDecoder` (com validação de `iss`) e `JwtAuthenticationConverter`.
 
 ### `core/validation/`
 - [`MaxUtf8Bytes.java`](../src/main/java/com/chama/backend/core/validation/MaxUtf8Bytes.java) / [`MaxUtf8BytesValidator.java`](../src/main/java/com/chama/backend/core/validation/MaxUtf8BytesValidator.java) — Limite de 72 bytes UTF-8 para compatibilidade com BCrypt no Spring Security 7.
 - [`SafeHttpUrl.java`](../src/main/java/com/chama/backend/core/validation/SafeHttpUrl.java) / [`SafeHttpUrlValidator.java`](../src/main/java/com/chama/backend/core/validation/SafeHttpUrlValidator.java) — Anti-Stored XSS e anti-SSRF (bloqueia esquemas inválidos, credenciais embutidas, `localhost`, RFC 1918, CGNAT, link-local, ULA IPv6 e IPv4-mapped IPv6 sem DNS lookup).
-- [`ValidCnpj.java`](../src/main/java/com/chama/backend/core/validation/ValidCnpj.java) / [`ValidCnpjValidator.java`](../src/main/java/com/chama/backend/core/validation/ValidCnpjValidator.java) — Validação oficial de CNPJ brasileiro (14 dígitos + dígitos verificadores módulo 11).
+- [`ValidCnpj.java`](../src/main/java/com/chama/backend/core/validation/ValidCnpj.java) / [`ValidCnpjValidator.java`](../src/main/java/com/chama/backend/core/validation/ValidCnpjValidator.java) — Validação oficial de CNPJ brasileiro numérico e alfanumérico (IN RFB nº 2.229/2024: `[0-9A-Z]{12}[0-9]{2}`, módulo 11 com `ASCII - 48`).
 
 ### `core/exception/`
 - [`ApiErrorResponse.java`](../src/main/java/com/chama/backend/core/exception/ApiErrorResponse.java), [`AppException.java`](../src/main/java/com/chama/backend/core/exception/AppException.java), [`DatabaseConstraintUtils.java`](../src/main/java/com/chama/backend/core/exception/DatabaseConstraintUtils.java), [`GlobalExceptionHandler.java`](../src/main/java/com/chama/backend/core/exception/GlobalExceptionHandler.java) — Envelope RFC 7807 sem PII/stack trace e mapeamento preciso de constraints `UNIQUE` (`SQLState 23505` + nome da constraint).
@@ -113,7 +114,7 @@ Este guia resume o papel de cada arquivo do repositório (até a migração `V9`
 | **V9 / U9** | [`V9__add_repository_collaborators_admin_access.sql`](../src/main/resources/db/migration/V9__add_repository_collaborators_admin_access.sql) | [`U9`](../docs/db/rollback/U9__rollback_add_repository_collaborators_admin_access.sql) | Allowlist `repository_collaborators` e flags de colaborador oficial em `users`. |
 
 ### Suítes de Testes (`src/test/java/com/chama/backend/`)
-- **Core:** `ChamaBackendApplicationTests`, `SensitiveDataCryptoAndCnpjTest`, `SafeHttpUrlAndConstraintUtilsTest`.
+- **Core:** `ChamaBackendApplicationTests`, `OpenApiDocumentationIntegrationTest`, `SensitiveDataCryptoAndCnpjTest`, `SafeHttpUrlAndConstraintUtilsTest`.
 - **Auth & User:** `AuthServiceTest`, `AuthIntegrationTest`, `UserServiceTest`, `UserIntegrationTest`, `UserProfileIntegrationTest`, `RepositoryCollaboratorAdminIntegrationTest`.
 - **Events:** `EventServiceTest`, `EventRegistrationServiceTest`, `EventIntegrationTest`, `EventPublishIntegrationTest`, `EventQueryAndManageIntegrationTest`, `EventRegistrationIntegrationTest`.
-- **Company, Content, Contact, Quiz & Health:** `PartnerCompanyAndOpportunityIntegrationTest`, `ContentIntegrationTest`, `ContactMessageIntegrationTest`, `QuizIntegrationTest`, `HealthControllerTest` e testes unitários de serviços dedicados.
+- **Company, Content, Contact, Quiz & Health:** `PartnerCompanyAndOpportunityIntegrationTest`, `ContentIntegrationTest`, `ContactMessageServiceTest`, `ContactMessageIntegrationTest`, `QuizServiceTest`, `QuizIntegrationTest`, `HealthControllerTest`.

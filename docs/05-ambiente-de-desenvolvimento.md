@@ -86,6 +86,7 @@ docker compose up -d postgres
 3. Confirme que subiu corretamente:
    - Liveness: `curl http://localhost:8080/health/live`
    - Readiness (testa conexão real no PostgreSQL): `curl http://localhost:8080/health/ready`
+   - Swagger UI / OpenAPI (habilitado apenas no perfil `dev`): `http://localhost:8080/swagger-ui.html` e `http://localhost:8080/v3/api-docs`
 
 ---
 

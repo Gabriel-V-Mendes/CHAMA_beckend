@@ -117,7 +117,7 @@ sequenceDiagram
     }
   }
   ```
-- Quando um IP ultrapassa o limite em qualquer uma das rotas `POST` protegidas (`/api/v1/auth/*`, `/api/v1/users`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/admin/collaborators/activate` ou `/api/v1/quizzes/*/attempts`), o `AuthRateLimitFilter` interrompe a requisição antes de chegar ao controller/banco, retornando `429 Too Many Requests`, header `Retry-After` dinâmico (segundos restantes da janela) e código `RATE_LIMIT_EXCEEDED`.
+- Quando um IP ultrapassa o limite em qualquer uma das rotas `POST` protegidas (`/api/v1/auth/*`, `/api/v1/users`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/admin/collaborators/activate`, `/api/v1/quizzes/*/attempts` ou `/api/v1/events/*/registrations`), o `AuthRateLimitFilter` interrompe a requisição antes de chegar ao controller/banco, retornando `429 Too Many Requests`, header `Retry-After` dinâmico (segundos restantes da janela) e código `RATE_LIMIT_EXCEEDED`.
 
 ---
 

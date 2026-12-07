@@ -63,7 +63,7 @@ O projeto CHAMA trata dados de jovens e estudantes (incluindo menores de 18 anos
 
 ## 4. Proteções Transversais de API
 
-- **Rate Limiting (`AuthRateLimitFilter`):** Lista explícita de rotas `POST` sensíveis (`/api/v1/auth/*`, `/api/v1/users`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/admin/collaborators/activate`, `/api/v1/quizzes/*/attempts`), por IP em janela de 60 segundos com cap *fail-closed* de 10.000 chaves (padrão: `10` req/min em produção/dev, `20` req/min em testes). Exceder retorna **`429 Too Many Requests`** com header `Retry-After` **dinâmico** e código `RATE_LIMIT_EXCEEDED`.
+- **Rate Limiting (`AuthRateLimitFilter`):** Lista explícita de rotas `POST` sensíveis (`/api/v1/auth/*`, `/api/v1/users`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/admin/collaborators/activate`, `/api/v1/quizzes/*/attempts`, `/api/v1/events/*/registrations`), por IP em janela de 60 segundos com cap *fail-closed* de 10.000 chaves (padrão: `10` req/min em produção/dev, `20` req/min em testes). Exceder retorna **`429 Too Many Requests`** com header `Retry-After` **dinâmico** e código `RATE_LIMIT_EXCEEDED`.
 - **Logs Livres de PII (LGPD):** Logs nunca imprimem e-mail, senha, token, nome completo, CNPJ, mensagem de contato ou data de nascimento — apenas UUIDs, enums e `request_id`.
 - **Headers HTTP OWASP:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Strict-Transport-Security`, `Referrer-Policy: no-referrer`, `Permissions-Policy: geolocation=(), microphone=(), camera=()`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
 - **CORS Restritivo:** Apenas origens explícitas configuradas em `CORS_ALLOWED_ORIGINS` (sem `localhost` no default de produção e sem wildcard `*`).
@@ -82,7 +82,7 @@ O projeto CHAMA trata dados de jovens e estudantes (incluindo menores de 18 anos
   - Cancelar evento publicado cancela em lote as inscrições `CONFIRMED` associadas.
   - Inscrição exige evento `PUBLISHED` dentro do prazo sob lock pessimista `SELECT ... FOR UPDATE` (sem overbooking); cancelamento de inscrição exige dono, `PARTNER` organizador ou `ADMIN` antes do início.
 - **Empresas Parceiras e Oportunidades (`modules/company`, Spec 07):**
-  - CNPJ (`@ValidCnpj`) e e-mail corporativo cifrados com **AES-256-GCM** + blind index **HMAC-SHA256** com pepper; vitrine pública nunca expõe CNPJ/e-mail e `/me` exibe apenas CNPJ mascarado (`**.***.***/**XX-XX`).
+  - CNPJ (`@ValidCnpj`, numérico e alfanumérico conforme IN RFB nº 2.229/2024) e e-mail corporativo cifrados com **AES-256-GCM** + blind index **HMAC-SHA256** com pepper; vitrine pública nunca expõe CNPJ/e-mail e `/me` exibe apenas CNPJ mascarado (`**.***.***/**XX-XX`).
   - Empresa nasce `PENDING_REVIEW` e só aparece na vitrine ou publica oportunidades após aprovação `ADMIN` (`APPROVED`). Oportunidades expiradas ficam ocultas na vitrine e no acesso por ID.
 - **Quizzes (`modules/quiz`):**
   - `GET /api/v1/quizzes/{slug}` nunca expõe `is_correct`, explicações ou `track_code`.

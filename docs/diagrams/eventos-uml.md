@@ -42,10 +42,10 @@ classDiagram
 
     class EventCategory {
         <<enumeration>>
+        IDEATHON
         WORKSHOP
         PALESTRA
         HACKATHON
-        IDEATHON
         MENTORIA
         VISITA_TECNICA
         FEIRA

@@ -115,9 +115,12 @@ public class SensitiveDataCryptoService {
 		}
 	}
 
-	/** Retorna representação mascarada segura de CNPJ a partir dos últimos 4 dígitos (minimização LGPD). */
+	/**
+	 * Retorna representação mascarada segura de CNPJ (numérico ou alfanumérico) a partir dos últimos 4
+	 * caracteres ({@code [0-9A-Z]{2}[0-9]{2}}) para minimização LGPD.
+	 */
 	public String maskCnpjFromLast4(String last4) {
-		if (last4 == null || !last4.matches("\\d{4}")) {
+		if (last4 == null || !last4.matches("[0-9A-Z]{2}\\d{2}")) {
 			return "**.***.***/****-**";
 		}
 		return "**.***.***/**" + last4.substring(0, 2) + "-" + last4.substring(2);

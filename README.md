@@ -8,7 +8,8 @@ API REST oficial do projeto **CHAMA**, construída em **Java 25**, **Spring Boot
 
 - **Linguagem:** Java 25
 - **Framework:** Spring Boot 4.2.0 (`webmvc`, `validation`, `actuator`, `data-jpa`, `flyway`, `security`, `oauth2-resource-server`)
-- **Banco de Dados:** PostgreSQL 16+ / 18 (migrações versionadas via **Flyway**)
+- **Documentação API:** SpringDoc OpenAPI 3 (`springdoc-openapi-starter-webmvc-ui` 3.2.1, habilitado apenas no perfil `dev`)
+- **Banco de Dados:** PostgreSQL 16+ / 18 (migrações versionadas via **Flyway** `V1`–`V9`)
 - **Build & Testes:** Apache Maven (`./mvnw`) + JUnit 5 + Mockito + MockMvc
 
 ---
@@ -59,9 +60,10 @@ docker compose up --build -d
    ```bash
    ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
    ```
-4. **Verifique os healthchecks:**
+4. **Verifique os healthchecks e o Swagger UI (perfil `dev`):**
    - `GET http://localhost:8080/health/live`
    - `GET http://localhost:8080/health/ready`
+   - Swagger UI (apenas `dev`): `http://localhost:8080/swagger-ui.html` | OpenAPI JSON: `http://localhost:8080/v3/api-docs`
 
 ---
 

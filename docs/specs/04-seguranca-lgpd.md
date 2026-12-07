@@ -17,7 +17,7 @@ O projeto CHAMA lida com dados de jovens e estudantes (muitos deles menores de 1
 
 ## 4. Proteção de API (OWASP API Top 10)
 - **BOLA / IDOR:** Em toda rota com `/:id`, validar no service/repository que o recurso pertence ao `current_user.id` ou que o usuário possui role `admin` (retornando `404` sem vazar existência).
-- **Rate Limiting:** Aplicar limite restrito por IP com cap *fail-closed* e `Retry-After` dinâmico em rotas `POST` sensíveis (`/api/v1/auth/*`, `/api/v1/users`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/admin/collaborators/activate`, `/api/v1/quizzes/*/attempts`).
+- **Rate Limiting:** Aplicar limite restrito por IP com cap *fail-closed* e `Retry-After` dinâmico em rotas `POST` sensíveis (`/api/v1/auth/*`, `/api/v1/users`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/admin/collaborators/activate`, `/api/v1/quizzes/*/attempts`, `/api/v1/events/*/registrations`).
 - **Anti-SSRF e Stored XSS:** Validar URLs externas com `@SafeHttpUrl` (bloqueando esquemas não HTTP(S), credenciais embutidas, `localhost`, RFC 1918, CGNAT, link-local e IPv4-mapped IPv6).
 - **CORS:** Permitir apenas origens explícitas (domínios oficiais do frontend, sem `localhost` em produção). Nunca usar `*` com `allow_credentials=True`.
 - **Headers de Segurança:** Configurar `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Strict-Transport-Security`, `Referrer-Policy: no-referrer`, `Permissions-Policy` e `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
