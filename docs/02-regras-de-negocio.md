@@ -11,17 +11,17 @@ O projeto CHAMA trata dados de jovens e estudantes (incluindo menores de 18 anos
    - `full_name`, `city` e `terms_version` sofrem `trim()`; `neighborhood` em branco vira `null`.
 2. **Validação estrita de entrada (Bean Validation):**
    - `email`: obrigatório, formato válido, máximo de 254 caracteres.
-   - `password`: obrigatória, **8 a 72 caracteres** (limite máximo de 72 bytes do BCrypt para evitar truncamento silencioso ou DoS por senhas gigantes), exigindo pelo menos **1 letra maiúscula, 1 minúscula, 1 número e 1 caractere especial**.
+   - `password`: obrigatória, **8 a 72 caracteres** e no máximo **72 bytes UTF-8** (`@MaxUtf8Bytes(72)`, evitando truncamento silencioso ou erro `500` no BCrypt com acentos/emojis), exigindo pelo menos **1 letra maiúscula, 1 minúscula, 1 número e 1 caractere especial**.
    - `full_name`: obrigatório, 2 a 150 caracteres.
    - `birth_date`: obrigatória e estritamente no passado (`@Past`).
    - `city`: obrigatória, máximo de 100 caracteres; `neighborhood` é opcional.
    - `terms_accepted`: obrigatório e deve ser `true` (`@AssertTrue`).
    - `terms_version`: obrigatória (ex.: `"2026-11"`), registrada com o timestamp `terms_accepted_at` em UTC.
 3. **Proteção a Menores de Idade (LGPD Art. 14):**
-   - A idade é calculada no servidor comparando `birth_date` com a data atual em **UTC**.
+   - A idade é calculada no servidor comparando `birth_date` com a data atual no fuso oficial brasileiro **`America/Sao_Paulo`** (derivado de `Instant.now()` para evitar erro entre 21h e 23h59 BRT).
    - Se a idade for **menor que 18 anos**, o campo `guardian_consent` precisa ser explicitamente `true`.
    - Caso contrário, o cadastro é bloqueado com **`422 Unprocessable Content`** e código **`GUARDIAN_CONSENT_REQUIRED`**.
-   - Quando consentido, `guardian_consent_at` grava o instante exato do registro.
+   - Quando consentido, `guardian_consent_at` grava o instante exato do registro; para maiores de 18 anos, `guardian_consent_at` permanece `null` (minimização de dados).
 4. **Unicidade de E-mail:**
    - Se já existir conta com o e-mail normalizado, retorna **`409 Conflict`** (`EMAIL_ALREADY_EXISTS`).
    - Há tratamento adicional de `DataIntegrityViolationException` para proteger contra cadastros simultâneos em condição de corrida.
@@ -63,8 +63,17 @@ O projeto CHAMA trata dados de jovens e estudantes (incluindo menores de 18 anos
 
 ## 4. Proteções Transversais de API
 
-- **Rate Limiting (`AuthRateLimitFilter`):** Limite por IP e rota em janela de 60 segundos para `POST /api/v1/auth/**` (padrão: `10` req/min em produção/dev, `20` req/min em testes). Exceder retorna **`429 Too Many Requests`** com header `Retry-After: 60` e código `RATE_LIMIT_EXCEEDED`.
-- **Logs Livres de PII (LGPD):** Logs nunca imprimem e-mail, senha, token, nome completo ou data de nascimento — apenas `user_id` (UUID) e `request_id`.
-- **Headers HTTP OWASP:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Strict-Transport-Security`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
+- **Rate Limiting (`AuthRateLimitFilter`):** Limite por IP e rota em janela de 60 segundos para `POST` em `/api/v1/users`, `/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/auth/refresh`, `/api/v1/auth/logout`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/quizzes/*/attempts` e `/api/v1/events/*/registrations` (padrão: `10` req/min em produção/dev, `20` req/min em testes). Exceder retorna **`429 Too Many Requests`** com header `Retry-After` dinâmico (em segundos até o fim da janela) e código `RATE_LIMIT_EXCEEDED`.
+- **Logs Livres de PII (LGPD):** Logs nunca imprimem e-mail, senha, token, CNPJ, nome completo ou data de nascimento — apenas UUIDs (`user_id`, `event_id`, `company_id`, etc.) e `request_id`.
+- **Headers HTTP OWASP:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Strict-Transport-Security`, `Referrer-Policy: no-referrer`, `Permissions-Policy: geolocation=(), microphone=(), camera=()` e `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`.
 - **CORS Restritivo:** Apenas origens explícitas configuradas em `CORS_ALLOWED_ORIGINS`, sem wildcard `*`.
-- **RBAC Previsto:** `student` (estudante), `partner` (escola/parceiro) e `admin` (gestão CHAMA), mapeados para authorities `ROLE_STUDENT`, `ROLE_PARTNER` e `ROLE_ADMIN`.
+- **RBAC:** `student` (estudante), `partner` (escola/empresa parceira) e `admin` (gestão CHAMA), mapeados para authorities `ROLE_STUDENT`, `ROLE_PARTNER` e `ROLE_ADMIN`, com revalidação do papel no banco de dados nos fluxos críticos (`EventService`, `EventRegistrationService`, `PartnerCompanyService`, `PartnerOpportunityService`, `ContactMessageService`, `ContentService`).
+
+---
+
+## 5. Regras dos Demais Domínios (Resumo)
+
+- **Usuários e Minha Conta (`/api/v1/users`):** `POST /api/v1/users` cria conta `student` ou `partner` (`204 No Content`), bloqueando `admin` (`422 INVALID_USER_ROLE`). Usuários autenticados podem consultar (`GET /me`), editar dados não privilegiados (`PATCH /me`) e exercer a exclusão/anonimização definitiva conforme Art. 18 da LGPD (`DELETE /me`), revogando todos os `refresh_tokens` ativos.
+- **Eventos e Inscrições (`/api/v1/events`):** Apenas `PARTNER` e `ADMIN` criam/editam rascunhos, publicam ou cancelam eventos (validação de localidade/link online por modalidade, `@SafeHttpUrl` e 27 UFs do IBGE). Apenas `STUDENT` se inscreve em eventos `PUBLISHED` dentro do prazo, sob lock pessimista `SELECT ... FOR UPDATE` para impedir overbooking.
+- **Empresas Parceiras e Oportunidades (`/api/v1/partner-companies`, `/api/v1/opportunities`):** CNPJ (numérico ou alfanumérico, IN RFB nº 2.229/2024) e e-mail corporativo são cifrados em repouso com **AES-256-GCM** + blind index **HMAC-SHA256** (`SensitiveDataCryptoService`). Empresas nascem como `pending_review` e dependem de aprovação `ADMIN` para aparecer na vitrine pública e publicar oportunidades (`curso`, `evento`, `vaga_trabalho`).
+- **Quizzes (`/api/v1/quizzes`) e Contato (`/api/v1/contact-messages`):** Quizzes permitem tentativas anônimas ou autenticadas (XP único por quiz, sem expor gabarito antes da submissão). Mensagens de contato exigem `privacy_accepted = true` e retornam apenas protocolo/status sem ecoar PII.

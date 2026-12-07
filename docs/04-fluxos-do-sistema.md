@@ -22,7 +22,7 @@ sequenceDiagram
         C-->>U: "422 VALIDATION_ERROR (details em snake_case)"
     else "Entrada válida"
         C->>S: "register(RegisterRequest)"
-        S->>S: "Calcula idade em UTC"
+        S->>S: "Calcula idade no fuso America/Sao_Paulo"
         alt "Menor de 18 anos sem guardian_consent=true"
             S-->>U: "422 GUARDIAN_CONSENT_REQUIRED"
         else "E-mail já cadastrado"
@@ -86,7 +86,7 @@ sequenceDiagram
     participant DB as "PostgreSQL (refresh_tokens)"
 
     U->>S: "POST /api/v1/auth/refresh (refresh_token_1)"
-    S->>DB: "findByTokenHash(sha256(refresh_token_1))"
+    S->>DB: "findByTokenHashForUpdate(sha256(refresh_token_1))"
     alt "Token já estava revogado (reuso detectado)"
         S->>DB: "UPDATE refresh_tokens SET revoked_at = now WHERE user_id = ? (commit garantido)"
         S-->>U: "401 INVALID_TOKEN"
@@ -117,4 +117,12 @@ sequenceDiagram
     }
   }
   ```
-- Quando um IP ultrapassa o limite em `POST /api/v1/auth/**`, o `AuthRateLimitFilter` interrompe a requisição antes de chegar ao controller/banco, retornando `429 Too Many Requests`, header `Retry-After: 60` e código `RATE_LIMIT_EXCEEDED`.
+- Quando um IP ultrapassa o limite nas rotas `POST` protegidas pelo `AuthRateLimitFilter` (`/api/v1/users`, `/api/v1/auth/*`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/quizzes/*/attempts`, `/api/v1/events/*/registrations`), o filtro interrompe a requisição antes de chegar ao controller/banco, retornando `429 Too Many Requests`, header `Retry-After` dinâmico e código `RATE_LIMIT_EXCEEDED`.
+
+---
+
+## 6. Fluxos Adicionais (Eventos, Empresas Parceiras, Quizzes e LGPD)
+
+- **Eventos e Inscrições (`/api/v1/events`):** Parceiro/Admin cria evento (`DRAFT`) -> publica (`POST /publish`) -> Estudante se inscreve (`POST /registrations` com lock `SELECT ... FOR UPDATE` na linha do evento para evitar overbooking) -> Cancelamento (`DELETE /registrations/{id}`) libera a vaga reutilizando a mesma linha em `event_registrations`.
+- **Empresas Parceiras e Oportunidades:** Empresa cadastra conta `PARTNER` (`POST /api/v1/partner-companies/register`, CNPJ cifrado em AES-256-GCM + blind index HMAC-SHA256) -> nasce `pending_review` -> `ADMIN` aprova (`POST /{id}/approve`) -> Empresa cria e publica oportunidades (`POST /api/v1/opportunities` + `POST /{id}/publish`).
+- **Exclusão/Anonimização LGPD (Art. 18):** `DELETE /api/v1/users/me` ou `DELETE /api/v1/partner-companies/me` anonimiza PII (`users`, `student_profiles`, `partner_companies`), arquiva oportunidades da empresa e revoga todos os `refresh_tokens` ativos em transação única.

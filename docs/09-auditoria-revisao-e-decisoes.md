@@ -82,5 +82,5 @@ Durante a auditoria identificamos 3 evoluções estratégicas que exigem alinham
 1. **Unificação LGPD entre `POST /api/v1/users` e `POST /api/v1/auth/register`:** hoje `POST /api/v1/users` atende ao contrato enxuto da Tarefa 1 (`204 No Content`). Recomenda-se para a próxima sprint:
    - Fluxo de verificação de e-mail (`email_verified_at`) e aprovação administrativa para contas `partner` antes de publicar eventos públicos voltados a menores.
    - Registro explícito de aceite de termos e verificação de idade/consentimento de responsável também nesse fluxo.
-2. **Direitos do Titular (LGPD Art. 18):** criar endpoints de exportação de dados pessoais (`GET /api/v1/users/me/export`) e exclusão/anonimização definitiva de conta (`DELETE /api/v1/users/me`).
+2. **Direitos do Titular (LGPD Art. 18):** a exclusão/anonimização definitiva de conta já foi implementada nas entregas seguintes em `DELETE /api/v1/users/me` e `DELETE /api/v1/partner-companies/me` (mantendo a exportação de dados pessoais `GET /api/v1/users/me/export` para sprint futura).
 3. **Escalabilidade sob Alta Carga:** mover `passwordEncoder.encode()/matches()` para fora das transações `@Transactional` (evitando segurar conexão do HikariCP durante ~300 ms de BCrypt) e migrar o rate limiter para Redis/Bucket4j quando a API escalar para múltiplas réplicas.

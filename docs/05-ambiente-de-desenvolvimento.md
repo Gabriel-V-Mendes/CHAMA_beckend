@@ -65,7 +65,7 @@ docker compose up -d postgres
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
-> **Conexão no DBeaver / pgAdmin / `psql`:** host `localhost`, porta `5432` (ou `DB_PORT` customizada), database `postgres`, usuário `Mendes`, senha padrão dev `chama_dev_local_2026` (ou os valores definidos no seu `.env`).
+> **Conexão no DBeaver / pgAdmin / `psql`:** host `localhost`, porta `5432` (ou `DB_PORT` customizada), database `postgres`, usuário `Mendes`, senha padrão dev `chama_dev_local_2026` (ou os valores definidos no seu `.env`). Note que `.env.example` já inclui também `DATA_ENCRYPTION_KEY` e `DATA_HASH_PEPPER`.
 >
 > **Conflito de portas no host?** Sobrescreva no comando sem alterar a comunicação interna entre os containers: `DB_PORT=5433 SERVER_PORT=8090 docker compose up --build -d`.
 
@@ -77,7 +77,7 @@ docker compose up -d postgres
    ```bash
    cp .env.example .env
    ```
-2. Para desenvolvimento local rápido, ative o perfil `dev` (que preenche defaults locais caso `DB_PASSWORD`/`JWT_SECRET` não estejam exportados no shell):
+2. Para desenvolvimento local rápido, ative o perfil `dev` (que preenche defaults locais caso `DB_PASSWORD`, `JWT_SECRET`, `DATA_ENCRYPTION_KEY` ou `DATA_HASH_PEPPER` não estejam exportados no shell):
    ```bash
    ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
    ```
@@ -86,6 +86,7 @@ docker compose up -d postgres
 3. Confirme que subiu corretamente:
    - Liveness: `curl http://localhost:8080/health/live`
    - Readiness (testa conexão real no PostgreSQL): `curl http://localhost:8080/health/ready`
+   - Swagger UI / OpenAPI (habilitado apenas no perfil `dev`): `http://localhost:8080/swagger-ui.html` e `http://localhost:8080/v3/api-docs`
 
 ---
 
@@ -104,15 +105,15 @@ Os testes usam o perfil `test` (`application-test.properties`) com **H2 em memó
 ### Criando um Novo Módulo (ex.: `opportunities`)
 1. Consulte primeiro `docs/specs/` (Spec-First).
 2. Crie o pacote `src/main/java/com/chama/backend/modules/<dominio>/` com:
-   - `model/`, `repository/`, `dto/` (Java `record`), `service/`, `controller/`.
+   - `model/`, `repository/`, `dto/` (Java `record`), `service/`, `controller/` (e `mapper/` quando necessário, como em `event/`).
 3. Adicione rotas públicas ou protegidas em `SecurityConfig.java` quando necessário (padrão seguro: tudo protegido por JWT salvo exceções explícitas).
 4. Escreva testes unitários (`*ServiceTest.java`) e de integração (`*IntegrationTest.java`).
 
 ### Criando uma Nova Migração Flyway
-1. Verifique o último número `V{N}` em `src/main/resources/db/migration/` (atualmente `V1`).
-2. Crie `src/main/resources/db/migration/V2__descricao_curta.sql` usando SQL compatível com PostgreSQL (e H2 `MODE=PostgreSQL` para manter a suíte de testes verde).
-3. Crie o script correspondente de reversão em `docs/db/rollback/U2__rollback_descricao_curta.sql`.
-4. Atualize `docs/specs/03-modelo-dados.md`.
+1. Verifique o último número `V{N}` em `src/main/resources/db/migration/` (atualmente `V8`, logo a próxima é `V9`).
+2. Crie `src/main/resources/db/migration/V9__descricao_curta.sql` usando SQL compatível com PostgreSQL (e H2 `MODE=PostgreSQL` para manter a suíte de testes verde).
+3. Crie o script correspondente de reversão em `docs/db/rollback/U9__rollback_descricao_curta.sql`.
+4. Atualize `docs/specs/03-modelo-dados.md` (ou a spec específica do domínio).
 
 ---
 
@@ -122,5 +123,5 @@ Os testes usam o perfil `test` (`application-test.properties`) com **H2 em memó
 | :--- | :--- | :--- |
 | `Ident authentication failed for user "chama_app"` | `pg_hba.conf` do Linux está usando `ident` em `127.0.0.1/32` | Troque `ident` por `scram-sha-256` em `pg_hba.conf` e execute `sudo systemctl reload postgresql` (ou rode `sudo ./scripts/setup-fedora.sh`). |
 | `javac: comando não encontrado` ou erro de release 25 | Apenas o JRE está instalado, sem JDK 25 | Instale `java-25-openjdk-devel` (Fedora) ou JDK 25 completo e confira `javac -version`. |
-| Falha na subida por `AppSecurityProperties` | `JWT_SECRET` ausente ou menor que 32 caracteres | Rode com `-Dspring-boot.run.profiles=dev` ou exporte `JWT_SECRET` com no mínimo 32 caracteres. |
+| Falha na subida por `AppSecurityProperties` | `JWT_SECRET`, `DATA_ENCRYPTION_KEY` ou `DATA_HASH_PEPPER` ausente, < 32 bytes úteis ou chaves repetidas | Rode com `-Dspring-boot.run.profiles=dev` ou exporte três chaves distintas com no mínimo 32 caracteres cada. |
 | Porta `8080` já está em uso | Outro serviço rodando na porta | Execute com `SERVER_PORT=8081 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`. |

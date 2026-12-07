@@ -48,6 +48,17 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 	private static final String QUIZ_PATH_PREFIX = "/api/v1/quizzes/";
 	private static final String QUIZ_ATTEMPTS_SUFFIX = "/attempts";
 
+	/*
+	 * Sugestão de revisão (@akaMaverick, PR #3):
+	 * "Que tu achas de proteger a de eventos também? Tava pensando aqui na possibilidade de
+	 *  cadastros repetidos em um mesmo evento kk talvez seja bem dificil acontecer, mas por via das dúvidas"
+	 * Além da constraint UNIQUE (event_id, user_id) e do lock FOR UPDATE no banco, este bucket
+	 * aplica rate limit por IP em POST /api/v1/events/{id}/registrations contra abuso/flood.
+	 */
+	private static final String EVENT_REGISTRATIONS_BUCKET = "/api/v1/events/*/registrations";
+	private static final String EVENT_PATH_PREFIX = "/api/v1/events/";
+	private static final String EVENT_REGISTRATIONS_SUFFIX = "/registrations";
+
 	private final int maxRequestsPerMinute;
 	private final JsonMapper jsonMapper;
 	private final ConcurrentHashMap<String, WindowCounter> counters = new ConcurrentHashMap<>();
@@ -117,6 +128,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 		filterChain.doFilter(request, response);
 	}
 
+	/** Normaliza a rota para um bucket fixo, evitando explosão de cardinalidade com slugs/UUIDs aleatórios. */
 	private String resolveRateLimitBucket(String path) {
 		if (path == null) {
 			return null;
@@ -131,6 +143,16 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 					path.substring(QUIZ_PATH_PREFIX.length(), path.length() - QUIZ_ATTEMPTS_SUFFIX.length());
 			if (!slug.contains("/")) {
 				return QUIZ_ATTEMPTS_BUCKET;
+			}
+		}
+		if (path.startsWith(EVENT_PATH_PREFIX)
+				&& path.endsWith(EVENT_REGISTRATIONS_SUFFIX)
+				&& path.length() > EVENT_PATH_PREFIX.length() + EVENT_REGISTRATIONS_SUFFIX.length()) {
+			String eventSegment =
+					path.substring(
+							EVENT_PATH_PREFIX.length(), path.length() - EVENT_REGISTRATIONS_SUFFIX.length());
+			if (!eventSegment.contains("/")) {
+				return EVENT_REGISTRATIONS_BUCKET;
 			}
 		}
 		return null;

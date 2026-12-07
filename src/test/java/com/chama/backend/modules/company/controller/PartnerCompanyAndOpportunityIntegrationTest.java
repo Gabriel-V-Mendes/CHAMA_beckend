@@ -366,6 +366,133 @@ class PartnerCompanyAndOpportunityIntegrationTest {
 				.andExpect(status().isUnauthorized());
 	}
 
+	/**
+	 * Regressão da revisão do @akaMaverick (PR #4, Opção A): ADMIN não pode criar oportunidade em
+	 * POST /api/v1/opportunities (403 FORBIDDEN em vez de 404 COMPANY_NOT_FOUND), mas mantém gestão
+	 * completa (listar /managed, editar, publicar, encerrar e remover) sobre oportunidades existentes.
+	 */
+	@Test
+	void shouldForbidAdminFromCreatingOpportunityWhileKeepingAdminModerationAccess() throws Exception {
+		String adminToken = tokenFor(UserRole.ADMIN);
+		String oppPayload =
+				"""
+				{
+				  "type": "curso",
+				  "title": "Curso criado por admin",
+				  "description": "Tentativa administrativa que deve retornar 403.",
+				  "modality": "online",
+				  "application_url": "https://cursos.example.org/admin"
+				}
+				""";
+
+		// ADMIN tentando criar oportunidade -> 403 FORBIDDEN (Opção A)
+		mockMvc
+				.perform(
+						post("/api/v1/opportunities")
+								.header("Authorization", "Bearer " + adminToken)
+								.contentType(MediaType.APPLICATION_JSON)
+								.content(oppPayload))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+
+		// Empresa parceira cria a oportunidade e ADMIN consegue moderar/listar/editar/remover
+		String regResp =
+				mockMvc
+						.perform(
+								post("/api/v1/partner-companies/register")
+										.with(
+												req -> {
+													req.setRemoteAddr("198.51.100.71");
+													return req;
+												})
+										.contentType(MediaType.APPLICATION_JSON)
+										.content(
+												registerPayload("Empresa Moderada", VALID_CNPJ_B, "mod@empresa.org")))
+						.andExpect(status().isCreated())
+						.andReturn()
+						.getResponse()
+						.getContentAsString();
+		String partnerToken = JsonPath.read(regResp, "$.access_token");
+
+		String oppResp =
+				mockMvc
+						.perform(
+								post("/api/v1/opportunities")
+										.header("Authorization", "Bearer " + partnerToken)
+										.contentType(MediaType.APPLICATION_JSON)
+										.content(oppPayload))
+						.andExpect(status().isCreated())
+						.andReturn()
+						.getResponse()
+						.getContentAsString();
+		String oppId = JsonPath.read(oppResp, "$.id");
+
+		mockMvc
+				.perform(
+						get("/api/v1/opportunities/managed").header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.items.length()").value(1));
+
+		mockMvc
+				.perform(
+						delete("/api/v1/opportunities/" + oppId)
+								.header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isNoContent());
+	}
+
+	/**
+	 * Regressão da revisão do @akaMaverick (PR #4): cadastro aceita CNPJ alfanumérico oficial
+	 * (IN RFB nº 2.229/2024), mascara corretamente os 4 caracteres finais e bloqueia duplicidade
+	 * independentemente de caixa ou pontuação.
+	 */
+	@Test
+	void shouldAcceptOfficialAlphanumericCnpjAndDetectCaseInsensitiveDuplicate() throws Exception {
+		// CNPJ alfanumérico oficial SERPRO/RFB: 12.ABC.345/01DE-35
+		mockMvc
+				.perform(
+						post("/api/v1/partner-companies/register")
+								.with(
+										req -> {
+											req.setRemoteAddr("198.51.100.72");
+											return req;
+										})
+								.contentType(MediaType.APPLICATION_JSON)
+								.content(
+										registerPayload("Alfa Tech Inclusão", "12.ABC.345/01DE-35", "alfa@empresa.org")))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.company.cnpj_masked").value("**.***.***/**DE-35"));
+
+		// Mesmo CNPJ em minúsculas e sem pontuação -> 409 CNPJ_ALREADY_EXISTS (blind index canônico)
+		mockMvc
+				.perform(
+						post("/api/v1/partner-companies/register")
+								.with(
+										req -> {
+											req.setRemoteAddr("198.51.100.73");
+											return req;
+										})
+								.contentType(MediaType.APPLICATION_JSON)
+								.content(
+										registerPayload("Alfa Clone", "12abc34501de35", "alfa2@empresa.org")))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.error.code").value("CNPJ_ALREADY_EXISTS"));
+
+		// CNPJ alfanumérico com DV inválido -> 422 VALIDATION_ERROR
+		mockMvc
+				.perform(
+						post("/api/v1/partner-companies/register")
+								.with(
+										req -> {
+											req.setRemoteAddr("198.51.100.74");
+											return req;
+										})
+								.contentType(MediaType.APPLICATION_JSON)
+								.content(
+										registerPayload("Alfa Inválido", "12.ABC.345/01DE-36", "alfa3@empresa.org")))
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+	}
+
 	private String registerPayload(String companyName, String cnpj, String email) {
 		return """
 				{

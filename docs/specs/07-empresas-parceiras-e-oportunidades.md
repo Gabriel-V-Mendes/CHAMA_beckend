@@ -18,7 +18,7 @@ Permitir que empresas parceiras se cadastrem com conta corporativa própria (`Us
 
 ### 2.2 Autenticação, Senhas, APIs e Governança
 - **Senhas:** política forte validada na borda (8–72 bytes UTF-8, maiúscula, minúscula, número e símbolo) + hash BCrypt com custo ≥ 12 (`users.password_hash`).
-- **Validação Oficial de CNPJ:** `@ValidCnpj` confere 14 dígitos, bloqueia sequências repetidas e valida matematicamente ambos os dígitos verificadores da Receita Federal (módulo 11).
+- **Validação Oficial de CNPJ (Numérico e Alfanumérico — IN RFB nº 2.229/2024):** `@ValidCnpj` aceita tanto CNPJs numéricos quanto alfanuméricos no padrão `[0-9A-Z]{12}[0-9]{2}` (normalizando pontuação padrão `. / -` e caixa alta antes da persistência/HMAC), bloqueia sequências repetidas e valida matematicamente ambos os dígitos verificadores da Receita Federal (módulo 11 com conversão `ASCII - 48`).
 - **Moderação Anti-Spam / Anti-Phishing:** toda empresa recém-cadastrada nasce como `pending_review`. Apenas empresas `approved` pela equipe `ADMIN` aparecem na vitrine pública e podem publicar oportunidades (`POST /api/v1/opportunities/{id}/publish`).
 - **Proteção contra BOLA/IDOR e Mass Assignment:**
   - `fail-on-unknown-properties=true` bloqueia campos privilegiados (`role`, `verification_status`, `status`, `owner_user_id`, `cnpj` em PATCH).
@@ -49,7 +49,7 @@ Permitir que empresas parceiras se cadastrem com conta corporativa própria (`Us
 - `GET /api/v1/opportunities` (`200 OK`, público, paginado) — Oportunidades publicadas de empresas aprovadas (`?type=curso|evento|vaga_trabalho`, `?modality=`, `?industry=`, `?state_uf=`, `?city=`, `?company_slug=`).
 - `GET /api/v1/opportunities/managed` (`200 OK`, `PARTNER`/`ADMIN`, paginado) — Fila da própria empresa (ou todas se `ADMIN`).
 - `GET /api/v1/opportunities/{opportunity_id}` (`200 OK`, público se publicada + empresa aprovada; senão BOLA/IDOR `404`).
-- `POST /api/v1/opportunities` (`201 Created`, `PARTNER`/`ADMIN`) — Cria oportunidade em `draft`.
+- `POST /api/v1/opportunities` (`201 Created`, exclusivo `PARTNER`) — Cria oportunidade em `draft` vinculada à empresa do titular autenticado (`ADMIN` recebe `403 FORBIDDEN` na criação e mantém acesso total de gestão/moderação nas demais operações).
 - `PATCH /api/v1/opportunities/{opportunity_id}` (`200 OK`, dono ou `ADMIN`) — Atualiza oportunidade.
 - `POST /api/v1/opportunities/{opportunity_id}/publish` (`200 OK`, dono ou `ADMIN`) — Publica oportunidade (exige empresa `approved`).
 - `POST /api/v1/opportunities/{opportunity_id}/close` (`200 OK`, dono ou `ADMIN`) — Encerra oportunidade publicada.

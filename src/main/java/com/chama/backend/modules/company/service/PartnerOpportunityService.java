@@ -185,10 +185,18 @@ public class PartnerOpportunityService {
 						.map(this::toResponse));
 	}
 
-	/** Cria uma nova oportunidade em status DRAFT vinculada exclusivamente à empresa do titular. */
+	/**
+	 * Cria uma nova oportunidade em status DRAFT vinculada exclusivamente à empresa do titular
+	 * autenticado (apenas PARTNER; ADMIN gerencia/modera oportunidades já criadas pelas empresas).
+	 *
+	 * <p>Correção baseada no comentário de revisão do @akaMaverick (PR #4): "Um ponto aqui é que na
+	 * Controller permite o uso do Admin, mas nesse método, ele vai jogar exceção se o callerId não
+	 * bater com o da empresa". Aplicada a Opção A: criação restrita ao papel PARTNER (rejeita ADMIN
+	 * com 403 FORBIDDEN de forma explícita, sem ambiguidade de 404 COMPANY_NOT_FOUND).
+	 */
 	@Transactional
 	public OpportunityResponse create(UpsertOpportunityRequest request, UUID callerId) {
-		requirePartnerOrAdmin(callerId);
+		requirePartner(callerId);
 		PartnerCompany company = requireOwnedCompany(callerId);
 
 		validateOpportunityRules(request);
@@ -321,6 +329,20 @@ public class PartnerOpportunityService {
 					"OPPORTUNITY_INVALID_DATE_RANGE",
 					"A data de encerramento não pode ser anterior à data de início.");
 		}
+	}
+
+	private User requirePartner(UUID callerId) {
+		User caller =
+				userRepository
+						.findById(callerId)
+						.filter(u -> u.isActive() && u.getDeletedAt() == null)
+						.orElseThrow(
+								() -> AppException.unauthorized("INVALID_TOKEN", "Conta inativa ou indisponível."));
+		if (caller.getRole() != UserRole.PARTNER) {
+			throw AppException.forbidden(
+					"FORBIDDEN", "Apenas contas de empresas parceiras podem criar novas oportunidades.");
+		}
+		return caller;
 	}
 
 	private User requirePartnerOrAdmin(UUID callerId) {

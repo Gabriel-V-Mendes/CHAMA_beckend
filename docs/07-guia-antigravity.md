@@ -16,10 +16,11 @@ Verifique se o `.gitignore` ignora arquivos `.env*` locais (mantendo apenas `*.e
 
 ### Configurar Servidores MCP (Opcional)
 1. Copie os servidores desejados de [`.antigravity/mcp/settings.example.json`](../.antigravity/mcp/settings.example.json) para sua configuração local do Antigravity/Gemini CLI (ex.: `~/.gemini/settings.json`).
-2. Exporte eventuais tokens apenas no seu shell (`~/.bashrc` ou `~/.zshrc`) — **nunca** salve tokens reais no repositório:
+2. Para o servidor GitHub, exporte `GITHUB_TOKEN` no seu shell (`~/.bashrc` ou `~/.zshrc`). Para o PostgreSQL read-only (`chama-postgres-readonly`), use o wrapper [`scripts/mcp-postgres.sh`](../scripts/mcp-postgres.sh), que lê `DATABASE_READONLY_URL` exclusivamente do arquivo `.env.mcp` (`chmod 600`, gerado por `./scripts/setup-postgres-security.sh` ou copiado de `.env.mcp.example`) — **nunca** salve tokens ou senhas reais no repositório:
    ```bash
    export GITHUB_TOKEN="seu_token_fine_grained"
-   export DATABASE_READONLY_URL="postgresql://chama_readonly:senha@localhost:5432/chama"
+   # Em .env.mcp (chmod 600):
+   # DATABASE_READONLY_URL=postgresql://chama_mcp_readonly:senha@localhost:5432/postgres
    ```
 
 ---
@@ -59,5 +60,5 @@ Revise as alterações do meu branch atual antes de abrir o Pull Request.
 ### Investigar bug difícil (Backend + Root Cause)
 ```text
 @.antigravity/agents/backend.md @.antigravity/skills/debug-root-cause.md
-Investigue por que a validação de data de nascimento está falhando no fuso UTC.
+Investigue por que a validação de data de nascimento está falhando entre 21h e 23h59 BRT.
 ```
