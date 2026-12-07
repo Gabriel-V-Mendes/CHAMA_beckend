@@ -20,7 +20,18 @@ public class UserController {
 		this.userService = userService;
 	}
 
-	/** Cadastra um novo usuário no banco e retorna 204 No Content em caso de sucesso. */
+	/**
+	 * Cadastra um novo usuário no banco e retorna 204 No Content em caso de sucesso.
+	 *
+	 * <p>Esclarecimento sobre o comentário de revisão do @akaMaverick (PR #3): "Só pra entendimento,
+	 * qual a diferença entre esse endpoint e o do AuthController?". Diferença: este endpoint realiza o
+	 * cadastro geral de usuários permitindo escolher o papel {@code student} ou {@code partner} e
+	 * campos de perfil ({@code bio}, {@code state_uf}), retornando {@code 204 No Content} sem emitir
+	 * tokens JWT (e será restringido a {@code ADMIN} no endurecimento de segurança seguinte); já
+	 * {@code POST /api/v1/auth/register} no {@code AuthController} é o autocadastro exclusivo de
+	 * estudantes com validação LGPD Art. 14 (data de nascimento, termos e consentimento de responsável)
+	 * retornando {@code 201 Created} com tokens JWT de sessão.
+	 */
 	@PostMapping
 	public ResponseEntity<Void> create(@Valid @RequestBody CreateUserRequest request) {
 		userService.createUser(request);

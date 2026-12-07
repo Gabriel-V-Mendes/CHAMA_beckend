@@ -42,6 +42,17 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 					"/api/v1/auth/refresh",
 					"/api/v1/auth/logout");
 
+	/*
+	 * Sugestão de revisão (@akaMaverick, PR #3):
+	 * "Que tu achas de proteger a de eventos também? Tava pensando aqui na possibilidade de
+	 *  cadastros repetidos em um mesmo evento kk talvez seja bem dificil acontecer, mas por via das dúvidas"
+	 * Além da constraint UNIQUE (event_id, user_id) e do lock FOR UPDATE no banco, este bucket
+	 * aplica rate limit por IP em POST /api/v1/events/{id}/registrations contra abuso/flood.
+	 */
+	private static final String EVENT_REGISTRATIONS_BUCKET = "/api/v1/events/*/registrations";
+	private static final String EVENT_PATH_PREFIX = "/api/v1/events/";
+	private static final String EVENT_REGISTRATIONS_SUFFIX = "/registrations";
+
 	private final int maxRequestsPerMinute;
 	private final JsonMapper jsonMapper;
 	private final ConcurrentHashMap<String, WindowCounter> counters = new ConcurrentHashMap<>();
@@ -57,8 +68,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 		if (!HttpMethod.POST.matches(request.getMethod())) {
 			return true;
 		}
-		String path = request.getRequestURI();
-		return path == null || !PROTECTED_POST_PATHS.contains(path);
+		return resolveRateLimitBucket(request.getRequestURI()) == null;
 	}
 
 	@Override
@@ -68,14 +78,18 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 		long nowEpochSecond = Instant.now().getEpochSecond();
 		cleanupExpiredEntriesIfNeeded(nowEpochSecond);
 
-		String path = request.getRequestURI();
-		String key = resolveClientIp(request) + ":" + path;
+		String bucket = resolveRateLimitBucket(request.getRequestURI());
+		if (bucket == null) {
+			filterChain.doFilter(request, response);
+			return;
+		}
+		String key = resolveClientIp(request) + ":" + bucket;
 
 		// Proteção fail-closed contra exaustão de heap sob DDoS distribuído por milhares de IPs.
 		if (!counters.containsKey(key) && counters.size() >= MAX_TRACKED_KEYS) {
 			evictExpiredEntries(nowEpochSecond);
 			if (counters.size() >= MAX_TRACKED_KEYS) {
-				log.warn("Rate limit saturado por volume extremo de IPs [path={}]", path);
+				log.warn("Rate limit saturado por volume extremo de IPs [path={}]", bucket);
 				writeTooManyRequests(response, WINDOW_SECONDS);
 				return;
 			}
@@ -100,12 +114,33 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 
 		if (observedCount[0] > maxRequestsPerMinute) {
 			long retryAfterSeconds = Math.max(1L, WINDOW_SECONDS - (nowEpochSecond - windowStart[0]));
-			log.warn("Rate limit excedido [path={}, retry_after_s={}]", path, retryAfterSeconds);
+			log.warn("Rate limit excedido [path={}, retry_after_s={}]", bucket, retryAfterSeconds);
 			writeTooManyRequests(response, retryAfterSeconds);
 			return;
 		}
 
 		filterChain.doFilter(request, response);
+	}
+
+	/** Normaliza a rota para um bucket fixo, evitando explosão de cardinalidade com UUIDs aleatórios. */
+	private String resolveRateLimitBucket(String path) {
+		if (path == null) {
+			return null;
+		}
+		if (PROTECTED_POST_PATHS.contains(path)) {
+			return path;
+		}
+		if (path.startsWith(EVENT_PATH_PREFIX)
+				&& path.endsWith(EVENT_REGISTRATIONS_SUFFIX)
+				&& path.length() > EVENT_PATH_PREFIX.length() + EVENT_REGISTRATIONS_SUFFIX.length()) {
+			String eventSegment =
+					path.substring(
+							EVENT_PATH_PREFIX.length(), path.length() - EVENT_REGISTRATIONS_SUFFIX.length());
+			if (!eventSegment.contains("/")) {
+				return EVENT_REGISTRATIONS_BUCKET;
+			}
+		}
+		return null;
 	}
 
 	private void writeTooManyRequests(HttpServletResponse response, long retryAfterSeconds)
