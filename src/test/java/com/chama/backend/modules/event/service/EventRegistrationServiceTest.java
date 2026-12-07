@@ -13,21 +13,25 @@ import com.chama.backend.modules.event.model.Event;
 import com.chama.backend.modules.event.model.EventCategory;
 import com.chama.backend.modules.event.model.EventModality;
 import com.chama.backend.modules.event.model.EventRegistration;
+import com.chama.backend.modules.event.model.EventStatus;
 import com.chama.backend.modules.event.model.RegistrationStatus;
 import com.chama.backend.modules.event.repository.EventRegistrationRepository;
 import com.chama.backend.modules.event.repository.EventRepository;
 import com.chama.backend.modules.user.model.User;
 import com.chama.backend.modules.user.model.UserRole;
 import com.chama.backend.modules.user.repository.UserRepository;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -90,6 +94,60 @@ class EventRegistrationServiceTest {
 		verify(registrationRepository, never()).saveAndFlush(any());
 	}
 
+	/** Inscrição já confirmada para o mesmo usuário e evento retorna 409 sem persistir nada. */
+	@Test
+	void shouldRejectDuplicateConfirmedRegistration() {
+		Event event = publishedEvent(5);
+		givenEvent(event);
+		EventRegistration existing = new EventRegistration(event, student, Instant.now());
+		when(registrationRepository.findByEventIdAndUserId(eventId, studentId))
+				.thenReturn(Optional.of(existing));
+
+		assertThatThrownBy(() -> service.register(eventId, studentId))
+				.isInstanceOfSatisfying(
+						AppException.class,
+						ex -> {
+							assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+							assertThat(ex.getCode()).isEqualTo("ALREADY_REGISTERED");
+						});
+		verify(registrationRepository, never()).saveAndFlush(any());
+	}
+
+	/** Violação da constraint UNIQUE (event_id, user_id) no banco é traduzida em 409 ALREADY_REGISTERED. */
+	@Test
+	void shouldTranslateUniqueConstraintViolationIntoAlreadyRegisteredConflict() {
+		givenEvent(publishedEvent(5));
+		when(registrationRepository.findByEventIdAndUserId(eventId, studentId)).thenReturn(Optional.empty());
+		when(registrationRepository.countByEventIdAndStatus(eventId, RegistrationStatus.CONFIRMED)).thenReturn(0L);
+		SQLException sqlEx = new SQLException("duplicate key value violates unique constraint", "23505");
+		ConstraintViolationException hibernateEx =
+				new ConstraintViolationException("unique violation", sqlEx, "uq_event_registrations_event_user");
+		when(registrationRepository.saveAndFlush(any(EventRegistration.class)))
+				.thenThrow(new DataIntegrityViolationException("constraint violation", hibernateEx));
+
+		assertThatThrownBy(() -> service.register(eventId, studentId))
+				.isInstanceOfSatisfying(
+						AppException.class,
+						ex -> {
+							assertThat(ex.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+							assertThat(ex.getCode()).isEqualTo("ALREADY_REGISTERED");
+						});
+	}
+
+	/** Erros de integridade não relacionados à unicidade (ex.: NOT NULL/CHECK) não são mascarados como 409. */
+	@Test
+	void shouldRethrowNonUniqueDataIntegrityViolation() {
+		givenEvent(publishedEvent(5));
+		when(registrationRepository.findByEventIdAndUserId(eventId, studentId)).thenReturn(Optional.empty());
+		when(registrationRepository.countByEventIdAndStatus(eventId, RegistrationStatus.CONFIRMED)).thenReturn(0L);
+		SQLException sqlEx = new SQLException("check constraint failed", "23514");
+		DataIntegrityViolationException integrityEx =
+				new DataIntegrityViolationException("check failed", sqlEx);
+		when(registrationRepository.saveAndFlush(any(EventRegistration.class))).thenThrow(integrityEx);
+
+		assertThatThrownBy(() -> service.register(eventId, studentId)).isSameAs(integrityEx);
+	}
+
 	/** Inscrição cancelada é reativada na mesma linha, respeitando a capacidade. */
 	@Test
 	void shouldReconfirmCancelledRegistration() {
@@ -111,12 +169,26 @@ class EventRegistrationServiceTest {
 	@Test
 	void shouldRejectWhenEventIsCancelled() {
 		Event event = publishedEvent(5);
-		ReflectionTestUtils.setField(event, "status", com.chama.backend.modules.event.model.EventStatus.CANCELLED);
+		ReflectionTestUtils.setField(event, "status", EventStatus.CANCELLED);
 		givenEvent(event);
 
 		assertThatThrownBy(() -> service.register(eventId, studentId))
 				.isInstanceOfSatisfying(
 						AppException.class, ex -> assertThat(ex.getCode()).isEqualTo("EVENT_REGISTRATION_CLOSED"));
+	}
+
+	/** Bloqueia inscrição de usuário que não tem papel STUDENT no banco (JWT desatualizado). */
+	@Test
+	void shouldRejectRegistrationWhenDatabaseRoleIsNotStudent() {
+		ReflectionTestUtils.setField(student, "role", UserRole.PARTNER);
+
+		assertThatThrownBy(() -> service.register(eventId, studentId))
+				.isInstanceOfSatisfying(
+						AppException.class,
+						ex -> {
+							assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+							assertThat(ex.getCode()).isEqualTo("FORBIDDEN");
+						});
 	}
 
 	/** Usuário inativo não consegue se inscrever. */
@@ -213,7 +285,7 @@ class EventRegistrationServiceTest {
 		Instant startsAt = Instant.now().plus(7, ChronoUnit.DAYS);
 		Event event =
 				new Event(
-						student,
+						newUser(UserRole.PARTNER),
 						"Workshop",
 						"Descrição.",
 						EventCategory.WORKSHOP,

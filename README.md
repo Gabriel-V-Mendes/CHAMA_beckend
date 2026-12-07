@@ -25,11 +25,26 @@ Toda a documentação do projeto foi centralizada na pasta [`docs/`](./docs/READ
 - [05 — Como Desenvolver Nesse Ambiente](./docs/05-ambiente-de-desenvolvimento.md)
 - [06 — Guia de Contribuição para Colaboradores](./docs/06-guia-de-contribuicao.md)
 - [07 — Guia do Setup Antigravity CLI](./docs/07-guia-antigravity.md)
+- [08 — Fluxo DevSecOps, CI e Conexões Seguras](./docs/08-devsecops-e-ci.md)
+- [09 — Auditoria 100%, Correções e Decisões (O Quê & Por Quê)](./docs/09-auditoria-revisao-e-decisoes.md)
 - [Especificações Técnicas (Fonte da Verdade)](./docs/specs/README.md)
 
 ---
 
-## Quickstart Local
+## Quickstart com Docker (Recomendado para Colaboradores)
+
+Com apenas **Docker** instalado, qualquer colaborador sobe o **PostgreSQL 17 persistente + Backend Java 25** com todas as migrações Flyway aplicadas automaticamente:
+
+```bash
+docker compose up --build -d
+```
+
+- Liveness: `GET http://localhost:8080/health/live`
+- Readiness (testa o PostgreSQL): `GET http://localhost:8080/health/ready`
+- Banco PostgreSQL acessível localmente em `localhost:5432` (padrão `postgres` / `Mendes`, ou conforme definido no seu `.env`).
+- Para rodar apenas o banco no Docker e a API na sua IDE: `docker compose up -d postgres`.
+
+## Quickstart Local (Sem Docker)
 
 1. **Copie o arquivo de variáveis de ambiente:**
    ```bash
@@ -53,6 +68,7 @@ Toda a documentação do projeto foi centralizada na pasta [`docs/`](./docs/READ
 
 | Método | Rota | Descrição | Autenticação |
 | :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/users` | Cadastra novo usuário (`student` ou `partner`) e retorna `204 No Content` | Pública (Rate Limit) |
 | `POST` | `/api/v1/auth/register` | Cadastra novo estudante e retorna tokens | Pública (Rate Limit) |
 | `POST` | `/api/v1/auth/login` | Autentica usuário existente | Pública (Rate Limit) |
 | `POST` | `/api/v1/auth/refresh` | Rotaciona `refresh_token` e renova sessão | Pública (Rate Limit) |

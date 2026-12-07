@@ -2,9 +2,19 @@
 # Script idempotente para instalar e configurar JDK 25, Maven e PostgreSQL no Fedora.
 set -euo pipefail
 
+if [[ "${EUID}" -ne 0 ]]; then
+  echo "Erro: execute este script como root (ex.: sudo ./scripts/setup-fedora.sh)." >&2
+  exit 1
+fi
+
 CHAMA_DB_NAME="${CHAMA_DB_NAME:-chama}"
 CHAMA_DB_USER="${CHAMA_DB_USER:-chama_app}"
 CHAMA_DB_PASSWORD="${CHAMA_DB_PASSWORD:-chama_dev_local_2026}"
+
+if [[ ! "${CHAMA_DB_NAME}" =~ ^[A-Za-z0-9_]+$ ]] || [[ ! "${CHAMA_DB_USER}" =~ ^[A-Za-z0-9_]+$ ]]; then
+  echo "Erro: CHAMA_DB_NAME e CHAMA_DB_USER devem conter apenas letras, números e underscore." >&2
+  exit 1
+fi
 
 echo "[1/5] Instalando pacotes Java 25 (JDK), Maven e PostgreSQL..."
 dnf install -y java-25-openjdk-devel maven postgresql postgresql-server postgresql-contrib
@@ -29,21 +39,25 @@ systemctl enable --now postgresql
 systemctl reload postgresql
 
 echo "[5/5] Criando usuário e banco de dados de desenvolvimento '${CHAMA_DB_NAME}'..."
-runuser -u postgres -- psql -v ON_ERROR_STOP=1 <<SQL
+runuser -u postgres -- psql -v ON_ERROR_STOP=1 -v "db_password=${CHAMA_DB_PASSWORD}" <<SQL
+SELECT 'ok' AS pass_loaded FROM (SELECT set_config('chama.setup_password', :'db_password', false)) AS _p;
+
 DO \$\$
+DECLARE
+  v_pass text := current_setting('chama.setup_password');
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '${CHAMA_DB_USER}') THEN
-    CREATE ROLE ${CHAMA_DB_USER} WITH LOGIN PASSWORD '${CHAMA_DB_PASSWORD}';
+    EXECUTE format('CREATE ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L', '${CHAMA_DB_USER}', v_pass);
   ELSE
-    ALTER ROLE ${CHAMA_DB_USER} WITH LOGIN PASSWORD '${CHAMA_DB_PASSWORD}';
+    EXECUTE format('ALTER ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD %L', '${CHAMA_DB_USER}', v_pass);
   END IF;
 END
 \$\$;
 
-SELECT 'CREATE DATABASE ${CHAMA_DB_NAME} OWNER ${CHAMA_DB_USER}'
+SELECT format('CREATE DATABASE %I OWNER %I', '${CHAMA_DB_NAME}', '${CHAMA_DB_USER}')
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '${CHAMA_DB_NAME}')\gexec
 
-GRANT ALL PRIVILEGES ON DATABASE ${CHAMA_DB_NAME} TO ${CHAMA_DB_USER};
+GRANT ALL PRIVILEGES ON DATABASE "${CHAMA_DB_NAME}" TO "${CHAMA_DB_USER}";
 SQL
 
 echo "Setup concluído! Java, Maven e PostgreSQL configurados com sucesso."

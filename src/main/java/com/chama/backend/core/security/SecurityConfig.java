@@ -28,10 +28,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -54,9 +56,16 @@ public class SecurityConfig {
 
 	/** Cadeia principal de filtros HTTP stateless, CORS, headers OWASP e regras de autorização. */
 	@Bean
-	public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+	public SecurityFilterChain securityFilterChain(HttpSecurity http) {
 		AuthRateLimitFilter rateLimitFilter =
 				new AuthRateLimitFilter(properties.authRateLimitPerMinute(), jsonMapper);
+		AuthenticationEntryPoint unauthorizedEntryPoint =
+				(req, res, ex) ->
+						writeSecurityError(
+								res,
+								HttpStatus.UNAUTHORIZED,
+								"UNAUTHORIZED",
+								"Autenticação ausente, inválida ou expirada.");
 
 		return http
 				.csrf(AbstractHttpConfigurer::disable)
@@ -78,6 +87,7 @@ public class SecurityConfig {
 						auth ->
 								auth.requestMatchers(
 												HttpMethod.POST,
+												"/api/v1/users",
 												"/api/v1/auth/register",
 												"/api/v1/auth/login",
 												"/api/v1/auth/refresh",
@@ -96,22 +106,10 @@ public class SecurityConfig {
 						oauth2 ->
 								oauth2
 										.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
-										.authenticationEntryPoint(
-												(req, res, ex) ->
-														writeSecurityError(
-																res,
-																HttpStatus.UNAUTHORIZED,
-																"UNAUTHORIZED",
-																"Autenticação ausente, inválida ou expirada.")))
+										.authenticationEntryPoint(unauthorizedEntryPoint))
 				.exceptionHandling(
 						ex ->
-								ex.authenticationEntryPoint(
-												(req, res, authEx) ->
-														writeSecurityError(
-																res,
-																HttpStatus.UNAUTHORIZED,
-																"UNAUTHORIZED",
-																"Autenticação ausente, inválida ou expirada."))
+								ex.authenticationEntryPoint(unauthorizedEntryPoint)
 										.accessDeniedHandler(
 												(req, res, deniedEx) ->
 														writeSecurityError(
@@ -135,10 +133,13 @@ public class SecurityConfig {
 		return new NimbusJwtEncoder(new ImmutableSecret<>(hmacSecretKey()));
 	}
 
-	/** Valida assinatura e expiração dos JWTs recebidos no header Bearer. */
+	/** Valida assinatura, expiração e claim 'iss' (emissor) dos JWTs recebidos no header Bearer. */
 	@Bean
 	public JwtDecoder jwtDecoder() {
-		return NimbusJwtDecoder.withSecretKey(hmacSecretKey()).macAlgorithm(MacAlgorithm.HS256).build();
+		NimbusJwtDecoder decoder =
+				NimbusJwtDecoder.withSecretKey(hmacSecretKey()).macAlgorithm(MacAlgorithm.HS256).build();
+		decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(properties.jwtIssuer()));
+		return decoder;
 	}
 
 	/** Converte a claim 'role' do JWT para autoridade Spring Security (ROLE_*). */

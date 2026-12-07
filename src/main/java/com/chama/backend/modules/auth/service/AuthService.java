@@ -1,6 +1,7 @@
 package com.chama.backend.modules.auth.service;
 
 import com.chama.backend.core.exception.AppException;
+import com.chama.backend.core.exception.DatabaseConstraintUtils;
 import com.chama.backend.core.security.JwtTokenService;
 import com.chama.backend.modules.auth.dto.AuthResponse;
 import com.chama.backend.modules.auth.dto.LoginRequest;
@@ -14,10 +15,11 @@ import com.chama.backend.modules.user.model.User;
 import com.chama.backend.modules.user.model.UserRole;
 import com.chama.backend.modules.user.repository.StudentProfileRepository;
 import com.chama.backend.modules.user.repository.UserRepository;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Period;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +34,8 @@ public class AuthService {
 
 	private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 	private static final int LEGAL_AGE_YEARS = 18;
+	private static final int BCRYPT_MAX_UTF8_BYTES = 72;
+	private static final ZoneId BRAZIL_ZONE = ZoneId.of("America/Sao_Paulo");
 
 	private final UserRepository userRepository;
 	private final StudentProfileRepository studentProfileRepository;
@@ -59,7 +63,8 @@ public class AuthService {
 	@Transactional
 	public AuthResponse register(RegisterRequest request) {
 		Instant now = Instant.now();
-		Instant guardianConsentAt = resolveGuardianConsent(request.birthDate(), request.guardianConsent(), now);
+		Instant guardianConsentAt =
+				resolveGuardianConsent(request.birthDate(), request.guardianConsent(), now);
 
 		if (userRepository.existsByEmailIgnoreCase(request.email())) {
 			throw AppException.conflict(
@@ -68,16 +73,21 @@ public class AuthService {
 
 		User user =
 				new User(
+						request.fullName(),
 						request.email(),
 						passwordEncoder.encode(request.password()),
+						request.city(),
 						UserRole.STUDENT,
 						request.termsVersion(),
 						now);
 		try {
 			user = userRepository.saveAndFlush(user);
 		} catch (DataIntegrityViolationException ex) {
-			throw AppException.conflict(
-					"EMAIL_ALREADY_EXISTS", "Já existe uma conta cadastrada com este e-mail.");
+			if (DatabaseConstraintUtils.isUniqueViolation(ex, "uk_users_email")) {
+				throw AppException.conflict(
+						"EMAIL_ALREADY_EXISTS", "Já existe uma conta cadastrada com este e-mail.");
+			}
+			throw ex;
 		}
 
 		StudentProfile profile =
@@ -94,17 +104,30 @@ public class AuthService {
 		return issueSessionTokens(user, profile, now);
 	}
 
-	/** Autentica usuário existente validando hash BCrypt e status da conta. */
+	/** Autentica usuário existente validando hash BCrypt, limite UTF-8 e status da conta. */
 	@Transactional
 	public AuthResponse login(LoginRequest request) {
+		// BCrypt no Spring Security 7 lança IllegalArgumentException para senhas > 72 bytes UTF-8.
+		if (request.password().getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_UTF8_BYTES) {
+			passwordEncoder.matches("ChamaDummyOversized#2026!", dummyPasswordHash);
+			log.warn("Falha de autenticação [reason=password_exceeds_bcrypt_limit]");
+			throw invalidCredentials();
+		}
+
 		User user = userRepository.findByEmailIgnoreCase(request.email()).orElse(null);
 		if (user == null) {
 			passwordEncoder.matches(request.password(), dummyPasswordHash);
+			log.warn("Falha de autenticação [reason=invalid_credentials]");
 			throw invalidCredentials();
 		}
 
 		boolean passwordMatches = passwordEncoder.matches(request.password(), user.getPasswordHash());
-		if (!passwordMatches || !user.isActive() || user.getDeletedAt() != null) {
+		if (!passwordMatches) {
+			log.warn("Falha de autenticação [reason=invalid_credentials, user_id={}]", user.getId());
+			throw invalidCredentials();
+		}
+		if (!user.isActive() || user.getDeletedAt() != null) {
+			log.warn("Falha de autenticação [reason=account_unavailable, user_id={}]", user.getId());
 			throw invalidCredentials();
 		}
 
@@ -113,14 +136,17 @@ public class AuthService {
 		return issueSessionTokens(user, profile, Instant.now());
 	}
 
-	/** Rotaciona refresh token e revoga todos os tokens ativos se houver tentativa de reuso. */
+	/**
+	 * Rotaciona refresh token sob lock pessimista (SELECT ... FOR UPDATE) para evitar replay em
+	 * concorrência e revoga todos os tokens ativos se houver tentativa de reuso.
+	 */
 	@Transactional(noRollbackFor = AppException.class)
 	public AuthResponse refresh(RefreshTokenRequest request) {
 		Instant now = Instant.now();
-		String tokenHash = jwtTokenService.hashToken(request.refreshToken().trim());
+		String tokenHash = jwtTokenService.hashToken(request.refreshToken());
 		RefreshToken storedToken =
 				refreshTokenRepository
-						.findByTokenHash(tokenHash)
+						.findByTokenHashForUpdate(tokenHash)
 						.orElseThrow(
 								() -> AppException.unauthorized("INVALID_TOKEN", "Refresh token inválido."));
 
@@ -131,12 +157,16 @@ public class AuthService {
 			throw AppException.unauthorized("INVALID_TOKEN", "Refresh token inválido ou revogado.");
 		}
 
-		if (storedToken.getExpiresAt().isBefore(now)) {
+		if (!storedToken.getExpiresAt().isAfter(now)) {
+			storedToken.revoke(now);
+			refreshTokenRepository.save(storedToken);
 			throw AppException.unauthorized("INVALID_TOKEN", "Refresh token expirado.");
 		}
 
 		User user = storedToken.getUser();
 		if (!user.isActive() || user.getDeletedAt() != null) {
+			storedToken.revoke(now);
+			refreshTokenRepository.save(storedToken);
 			throw AppException.unauthorized("INVALID_TOKEN", "Conta inativa ou indisponível.");
 		}
 
@@ -150,9 +180,9 @@ public class AuthService {
 	/** Revoga explicitamente o refresh token informado no logout (operação idempotente). */
 	@Transactional
 	public void logout(RefreshTokenRequest request) {
-		String tokenHash = jwtTokenService.hashToken(request.refreshToken().trim());
+		String tokenHash = jwtTokenService.hashToken(request.refreshToken());
 		refreshTokenRepository
-				.findByTokenHash(tokenHash)
+				.findByTokenHashForUpdate(tokenHash)
 				.ifPresent(
 						token -> {
 							if (token.getRevokedAt() == null) {
@@ -170,15 +200,16 @@ public class AuthService {
 						.findById(userId)
 						.filter(u -> u.isActive() && u.getDeletedAt() == null)
 						.orElseThrow(
-								() -> AppException.notFound("RESOURCE_NOT_FOUND", "Usuário não encontrado."));
+								() -> AppException.unauthorized("INVALID_TOKEN", "Conta inativa ou indisponível."));
 		StudentProfile profile = studentProfileRepository.findByUserId(userId).orElse(null);
 		return toUserSummary(user, profile);
 	}
 
 	private Instant resolveGuardianConsent(
 			LocalDate birthDate, Boolean guardianConsent, Instant now) {
-		LocalDate todayUtc = LocalDate.now(ZoneOffset.UTC);
-		int age = Period.between(birthDate, todayUtc).getYears();
+		// Usa o fuso oficial de Brasília (America/Sao_Paulo) derivado de `now` para evitar bypass entre 21h-23h59 BRT.
+		LocalDate todayBrazil = now.atZone(BRAZIL_ZONE).toLocalDate();
+		int age = Period.between(birthDate, todayBrazil).getYears();
 		if (age < LEGAL_AGE_YEARS) {
 			if (!Boolean.TRUE.equals(guardianConsent)) {
 				throw AppException.unprocessable(
@@ -187,7 +218,8 @@ public class AuthService {
 			}
 			return now;
 		}
-		return Boolean.TRUE.equals(guardianConsent) ? now : null;
+		// Minimização de dados (LGPD): maiores de 18 anos não gravam timestamp de consentimento de responsável.
+		return null;
 	}
 
 	private AuthResponse issueSessionTokens(User user, StudentProfile profile, Instant now) {
@@ -206,8 +238,8 @@ public class AuthService {
 	}
 
 	private UserSummaryResponse toUserSummary(User user, StudentProfile profile) {
-		String fullName = profile != null ? profile.getFullName() : null;
-		String city = profile != null ? profile.getCity() : null;
+		String fullName = profile != null ? profile.getFullName() : user.getFullName();
+		String city = profile != null ? profile.getCity() : user.getCity();
 		return new UserSummaryResponse(user.getId(), user.getEmail(), fullName, user.getRole(), city);
 	}
 

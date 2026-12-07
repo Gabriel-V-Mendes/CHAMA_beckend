@@ -108,4 +108,12 @@ public class StudentProfile {
 	public Instant getGuardianConsentAt() {
 		return guardianConsentAt;
 	}
+
+	public Instant getCreatedAt() {
+		return createdAt;
+	}
+
+	public Instant getUpdatedAt() {
+		return updatedAt;
+	}
 }

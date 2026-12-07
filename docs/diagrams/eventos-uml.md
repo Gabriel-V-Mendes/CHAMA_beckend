@@ -1,7 +1,7 @@
 # Diagrama UML (Classes) — Eventos e Inscrições
 
-> Complementa o [Diagrama ER](./eventos-er.md) (nível de tabela) com a visão de **classes de domínio
-> Java/JPA** que serão criadas em `src/main/java/com/chama/backend/modules/`, seguindo o mesmo estilo
+> Complementa o [Diagrama ER](./eventos-er.md) (nível de tabela) com a visão das **classes de domínio
+> Java/JPA** implementadas em `src/main/java/com/chama/backend/modules/`, seguindo o mesmo estilo
 > de [`User.java`](../../src/main/java/com/chama/backend/modules/user/model/User.java) (campos
 > privados, `UUID` gerado em `@PrePersist`, enums `@Enumerated(EnumType.STRING)`). Modelo de dados e
 > decisões de negócio completos: [Spec 06](../specs/06-modelo-dados-eventos.md).
@@ -71,9 +71,9 @@ classDiagram
         CANCELLED
     }
 
-    User "1" --> "0..*" Event : organiza
-    User "1" --> "0..*" EventRegistration : inscreve-se
-    Event "1" --> "0..*" EventRegistration : recebe
+    Event "0..*" --> "1" User : organizer
+    EventRegistration "0..*" --> "1" User : user
+    EventRegistration "0..*" --> "1" Event : event
     Event --> EventCategory : category
     Event --> EventModality : modality
     Event --> EventStatus : status

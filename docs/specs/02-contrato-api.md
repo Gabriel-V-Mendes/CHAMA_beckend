@@ -15,18 +15,32 @@
   - `partner` (escola/instituição/empresa parceira)
   - `admin` (equipe gestora CHAMA)
 
+### Endpoints de Usuários (`/api/v1/users`)
+- `POST /api/v1/users` (`204 No Content`, público com rate limit por IP) — Criação de nova conta no banco de dados (Tarefa 1).
+  - Request: `{ "full_name", "email", "password", "bio?", "city?", "state_uf?", "role" }`
+  - Regras:
+    - Senha validada com política forte e persistida apenas como hash BCrypt (custo >= 12).
+    - `xp_total` inicializado automaticamente em `0`; `email_verified_at` inicia nulo; `created_at` e `updated_at` gravados com o mesmo timestamp.
+    - Apenas os perfis `student` e `partner` podem ser selecionados no cadastro público (`admin` é rejeitado por segurança).
+  - Response: vazio (`204 No Content`).
+  - Erros de negócio: `422 INVALID_USER_ROLE` (tentativa de criar `admin`), `409 EMAIL_ALREADY_EXISTS`, `422 VALIDATION_ERROR` (inclui UF inválida ou senha > 72 bytes UTF-8), `400 MALFORMED_REQUEST` (campos desconhecidos / Mass Assignment), `429 RATE_LIMIT_EXCEEDED`.
+  - *Nota de evolução (LGPD / governança):* `POST /api/v1/users` atende ao contrato enxuto da Tarefa 1 (`204 No Content`); em próximas sprints, evoluir verificação de e-mail (`email_verified_at`), aprovação administrativa para `partner` antes da publicação de eventos públicos e exigência unificada de aceite de termos/consentimento de menores (LGPD Art. 14).
+
 ### Endpoints de Autenticação (`/api/v1/auth`)
 - `POST /api/v1/auth/register` (`201 Created`) — Cadastro de novo estudante + criação do perfil inicial e emissão de tokens.
   - Request: `{ "email", "password", "full_name", "birth_date", "city", "neighborhood?", "terms_accepted": true, "terms_version", "guardian_consent?" }`
   - Response: `{ "access_token", "refresh_token", "token_type": "Bearer", "expires_in", "user": { "id", "email", "full_name", "role", "city" } }`
+  - Erros de negócio: `409 EMAIL_ALREADY_EXISTS`, `422 GUARDIAN_CONSENT_REQUIRED`, `422 VALIDATION_ERROR`, `429 RATE_LIMIT_EXCEEDED`.
 - `POST /api/v1/auth/login` (`200 OK`) — Autenticação de usuário existente.
   - Request: `{ "email", "password" }`
   - Response: `{ "access_token", "refresh_token", "token_type": "Bearer", "expires_in", "user": { ... } }`
-- `POST /api/v1/auth/refresh` (`200 OK`) — Rotaciona o refresh token e emite novo par de tokens.
+  - Erros de negócio: `401 INVALID_CREDENTIALS`, `429 RATE_LIMIT_EXCEEDED`.
+- `POST /api/v1/auth/refresh` (`200 OK`) — Rotaciona o refresh token sob lock pessimista (`SELECT ... FOR UPDATE`) e emite novo par de tokens.
   - Request: `{ "refresh_token" }`
+  - Erros de negócio: `401 INVALID_TOKEN` (inválido, expirado, conta inativa ou reuso detectado), `429 RATE_LIMIT_EXCEEDED`.
 - `POST /api/v1/auth/logout` (`204 No Content`) — Revoga o refresh token informado.
   - Request: `{ "refresh_token" }`
-- `GET /api/v1/auth/me` (`200 OK`, autenticado) — Retorna resumo do usuário logado (`UserSummaryResponse`).
+- `GET /api/v1/auth/me` (`200 OK`, autenticado) — Retorna resumo do usuário logado (`UserSummaryResponse`). Erros: `401 UNAUTHORIZED` / `401 INVALID_TOKEN`.
 
 ### Endpoints de Eventos (`/api/v1/events`, Spec 06)
 - `POST /api/v1/events` (`201 Created`, autenticado — `PARTNER` ou `ADMIN`) — Cria um novo evento com
@@ -45,16 +59,16 @@
   - Response: mesmo formato de `POST /api/v1/events`, com `"status": "published"`.
   - Erros de negócio: `404 EVENT_NOT_FOUND` (inexistente, removido ou de outro organizador — BOLA/IDOR,
     sem revelar que o rascunho existe), `422 EVENT_INVALID_STATUS_TRANSITION` (evento não está em
-    `draft`), `422 EVENT_ALREADY_STARTED` (`starts_at` já passou), `403 FORBIDDEN` (papel `student`).
-- `POST /api/v1/events/{event_id}/registrations` (`201 Created`, autenticado — `STUDENT`) — Inscreve o
+    `draft`), `422 EVENT_ALREADY_STARTED` (`starts_at` já passou), `400 INVALID_PARAMETER` (`event_id` não é UUID), `403 FORBIDDEN` (papel diferente de `partner`/`admin` no banco).
+- `POST /api/v1/events/{event_id}/registrations` (`201 Created`, autenticado — `STUDENT`, com rate limit por IP) — Inscreve o
   usuário autenticado no evento. Sem corpo: o `user_id` vem sempre do token (nunca do payload).
   - Response: `{ "id", "event_id", "status", "registered_at" }` — `status` sempre `confirmed`.
   - Regras: evento precisa estar `published`, não removido, e dentro do prazo
     (`registration_closes_at`, ou `starts_at` se nulo). Inscrição cancelada anteriormente é reativada.
-    Capacidade validada sob lock da linha do evento (sem overbooking em concorrência).
+    Unicidade por `(event_id, user_id)` e capacidade validadas em múltiplas camadas: constraint `UNIQUE` no banco (`uq_event_registrations_event_user`), lock pessimista (`SELECT ... FOR UPDATE`) na linha do evento, tradução de `SQLState 23505` em `409 ALREADY_REGISTERED` e rate limit por IP (sem duplicidade nem overbooking em concorrência).
   - Erros de negócio: `404 EVENT_NOT_FOUND` (inexistente, removido ou `draft`),
     `422 EVENT_REGISTRATION_CLOSED` (prazo encerrado ou evento `cancelled`/`completed`),
-    `409 ALREADY_REGISTERED`, `409 EVENT_FULL`, `400 INVALID_PARAMETER` (`event_id` não é UUID),
+    `409 ALREADY_REGISTERED`, `409 EVENT_FULL`, `429 RATE_LIMIT_EXCEEDED`, `400 INVALID_PARAMETER` (`event_id` não é UUID),
     `403 FORBIDDEN` (papel diferente de `student`).
 - `DELETE /api/v1/events/{event_id}/registrations/{registration_id}` (`204 No Content`, autenticado —
   dono da inscrição, `PARTNER` organizador do evento ou `ADMIN`) — Cancela a inscrição, liberando a

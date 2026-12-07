@@ -1,5 +1,6 @@
 package com.chama.backend.modules.event.controller;
 
+import com.chama.backend.core.security.JwtSubjectExtractor;
 import com.chama.backend.modules.event.dto.CreateEventRequest;
 import com.chama.backend.modules.event.dto.EventRegistrationResponse;
 import com.chama.backend.modules.event.dto.EventResponse;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/** Endpoints REST do domínio de eventos e inscrições (Spec 02 & Spec 06). */
 @RestController
 @RequestMapping("/api/v1/events")
 public class EventController {
@@ -35,8 +37,9 @@ public class EventController {
 	@PreAuthorize("hasAnyRole('PARTNER', 'ADMIN')")
 	public ResponseEntity<EventResponse> create(
 			@Valid @RequestBody CreateEventRequest request, @AuthenticationPrincipal Jwt jwt) {
-		UUID organizerId = UUID.fromString(jwt.getSubject());
-		return ResponseEntity.status(HttpStatus.CREATED).body(eventService.createEvent(request, organizerId));
+		UUID organizerId = JwtSubjectExtractor.requireUserId(jwt);
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.body(eventService.createEvent(request, organizerId));
 	}
 
 	/** Publica um evento em rascunho; dono do evento ou ADMIN (verificado no serviço). */
@@ -44,7 +47,7 @@ public class EventController {
 	@PreAuthorize("hasAnyRole('PARTNER', 'ADMIN')")
 	public ResponseEntity<EventResponse> publish(
 			@PathVariable UUID eventId, @AuthenticationPrincipal Jwt jwt) {
-		UUID callerId = UUID.fromString(jwt.getSubject());
+		UUID callerId = JwtSubjectExtractor.requireUserId(jwt);
 		return ResponseEntity.ok(eventService.publishEvent(eventId, callerId));
 	}
 
@@ -52,16 +55,19 @@ public class EventController {
 	@PreAuthorize("hasRole('STUDENT')")
 	public ResponseEntity<EventRegistrationResponse> register(
 			@PathVariable UUID eventId, @AuthenticationPrincipal Jwt jwt) {
-		UUID userId = UUID.fromString(jwt.getSubject());
-		return ResponseEntity.status(HttpStatus.CREATED).body(registrationService.register(eventId, userId));
+		UUID userId = JwtSubjectExtractor.requireUserId(jwt);
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.body(registrationService.register(eventId, userId));
 	}
 
 	/** Dono da inscrição, organizador do evento ou ADMIN (verificado no serviço). */
 	@DeleteMapping("/{eventId}/registrations/{registrationId}")
 	@PreAuthorize("hasAnyRole('STUDENT', 'PARTNER', 'ADMIN')")
 	public ResponseEntity<Void> cancelRegistration(
-			@PathVariable UUID eventId, @PathVariable UUID registrationId, @AuthenticationPrincipal Jwt jwt) {
-		UUID callerId = UUID.fromString(jwt.getSubject());
+			@PathVariable UUID eventId,
+			@PathVariable UUID registrationId,
+			@AuthenticationPrincipal Jwt jwt) {
+		UUID callerId = JwtSubjectExtractor.requireUserId(jwt);
 		registrationService.cancel(eventId, registrationId, callerId);
 		return ResponseEntity.noContent().build();
 	}

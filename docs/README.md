@@ -15,6 +15,8 @@ Bem-vindo à central de documentação do **CHAMA_beckend**. Aqui está tudo o q
 | [05 — Ambiente de Desenvolvimento](./05-ambiente-de-desenvolvimento.md) | Setup no Fedora, Ubuntu, macOS/Windows ou Docker, perfis `dev`/`test`, criação de módulos e migrações |
 | [06 — Guia de Contribuição](./06-guia-de-contribuicao.md) | Fluxo Git para múltiplos colaboradores, branches, Conventional Commits, PRs e coordenação de migrações |
 | [07 — Guia do Antigravity CLI](./07-guia-antigravity.md) | Como usar agentes, skills e MCPs configurados em `.antigravity/` durante o desenvolvimento |
+| [08 — Fluxo DevSecOps, CI e Conexões Seguras](./08-devsecops-e-ci.md) | Esteira GitHub Actions (testes, Gitleaks, Trivy, Docker), hooks locais, conexão por chaves (`.env`) e MCP com *Column-Level Security* |
+| [09 — Auditoria 100%, Correções e Decisões (O Quê & Por Quê)](./09-auditoria-revisao-e-decisoes.md) | Registro explicativo completo de todas as entregas, falhas encontradas na revisão 100% do código e justificativa técnica de cada correção |
 
 ---
 

@@ -30,7 +30,7 @@ public class Event {
 	@Column(name = "title", nullable = false, length = 150)
 	private String title;
 
-	@Column(name = "description", nullable = false)
+	@Column(name = "description", nullable = false, columnDefinition = "TEXT")
 	private String description;
 
 	@Enumerated(EnumType.STRING)
@@ -114,8 +114,12 @@ public class Event {
 		this.status = EventStatus.PUBLISHED;
 	}
 
+	/** Retorna o prazo efetivo de encerramento das inscrições (nunca posterior ao início do evento). */
 	public Instant getRegistrationDeadline() {
-		return registrationClosesAt != null ? registrationClosesAt : startsAt;
+		if (registrationClosesAt != null && registrationClosesAt.isBefore(startsAt)) {
+			return registrationClosesAt;
+		}
+		return startsAt;
 	}
 
 	@PrePersist

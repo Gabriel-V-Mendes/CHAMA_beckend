@@ -1,0 +1,10 @@
+# Revisão obrigatória por domínio crítico (DevSecOps)
+* @Gabriel-V-Mendes
+
+# Camadas sensíveis de segurança, banco de dados e CI
+/src/main/java/com/chama/backend/core/security/ @Gabriel-V-Mendes
+/src/main/resources/db/migration/ @Gabriel-V-Mendes
+/.github/ @Gabriel-V-Mendes
+/scripts/ @Gabriel-V-Mendes
+/Dockerfile @Gabriel-V-Mendes
+/docker-compose.yml @Gabriel-V-Mendes

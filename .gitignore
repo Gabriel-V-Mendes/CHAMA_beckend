@@ -37,6 +37,7 @@ build/
 .env.local
 .env.*.local
 .env.mcp
+.antigravity/mcp/settings.local.json
 *.log
 
 ### OS ###

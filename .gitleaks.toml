@@ -1,0 +1,16 @@
+title = "CHAMA Backend — Configuração Gitleaks (DevSecOps)"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Permite apenas templates de exemplo e chaves dummy de desenvolvimento/teste"
+paths = [
+  '''^\.env\.example$''',
+  '''^\.env\.mcp\.example$''',
+  '''^\.antigravity/mcp/\.env\.mcp\.example$''',
+  '''^src/main/resources/application-dev\.properties$''',
+  '''^src/main/resources/application-test\.properties$''',
+  '''^src/test/''',
+  '''^docs/07-guia-antigravity\.md$''',
+]
