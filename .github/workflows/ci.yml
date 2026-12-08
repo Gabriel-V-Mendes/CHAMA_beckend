@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout do código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Configurar Java 25 (Temurin)
         uses: actions/setup-java@v6
@@ -54,7 +54,7 @@ jobs:
       pull-requests: read
     steps:
       - name: Checkout completo para varredura de segredos
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -90,7 +90,7 @@ jobs:
     needs: [build-and-test]
     steps:
       - name: Checkout do código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Validar sintaxe do docker-compose.yml
         run: docker compose config -q
