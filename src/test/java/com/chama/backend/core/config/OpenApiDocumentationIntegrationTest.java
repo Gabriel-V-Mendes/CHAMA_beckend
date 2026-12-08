@@ -41,7 +41,7 @@ class OpenApiDocumentationIntegrationTest {
 								.value("Criar oportunidade em rascunho (PARTNER)"))
 				.andExpect(
 						jsonPath("$.paths['/api/v1/users'].post.summary")
-								.value("Cadastrar usuário"))
+								.value("Criar usuário administrativamente (ADMIN)"))
 				.andExpect(
 						jsonPath("$.paths['/api/v1/auth/register'].post.summary")
 								.value("Cadastrar estudante e iniciar sessão"));

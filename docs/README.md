@@ -17,6 +17,7 @@ Bem-vindo à central de documentação do **CHAMA_beckend**. Aqui está tudo o q
 | [07 — Guia do Antigravity CLI](./07-guia-antigravity.md) | Como usar agentes, skills e MCPs configurados em `.antigravity/` durante o desenvolvimento |
 | [08 — Fluxo DevSecOps, CI e Conexões Seguras](./08-devsecops-e-ci.md) | Esteira GitHub Actions (testes, Gitleaks, Trivy, Docker), hooks locais, conexão por chaves (`.env`) e MCP com *Column-Level Security* |
 | [09 — Auditoria 100%, Correções e Decisões (O Quê & Por Quê)](./09-auditoria-revisao-e-decisoes.md) | Registro explicativo completo de todas as entregas, falhas encontradas na revisão 100% do código e justificativa técnica de cada correção |
+| [10 — Guia de Integração Front-End × Back-End](./10-guia-integracao-frontend.md) | Manual completo para o front-end: CORS, cliente TypeScript com refresh single-flight, mapa página-a-página, LGPD e tabela de `error.code` |
 
 ---
 
@@ -36,6 +37,6 @@ Antes de criar novos endpoints, alterar contratos JSON ou mexer no banco de dado
 
 ## 3. Banco de Dados e Rollback
 
-- Migrações versionadas pelo Flyway: [`src/main/resources/db/migration/`](../src/main/resources/db/migration/)
-- Scripts manuais de reversão: [`docs/db/rollback/`](./db/rollback/)
-- Diagramas ER: [`docs/diagrams/`](./diagrams/)
+- Migrações versionadas pelo Flyway (`V1`–`V9`): [`src/main/resources/db/migration/`](../src/main/resources/db/migration/)
+- Scripts manuais de reversão (`U1`–`U9`): [`docs/db/rollback/`](./db/rollback/)
+- Diagramas ER e UML: [`docs/diagrams/`](./diagrams/)

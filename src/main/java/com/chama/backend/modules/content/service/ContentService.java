@@ -3,6 +3,7 @@ package com.chama.backend.modules.content.service;
 import com.chama.backend.core.dto.PageResponse;
 import com.chama.backend.core.dto.PaginationParams;
 import com.chama.backend.core.exception.AppException;
+import com.chama.backend.core.exception.DatabaseConstraintUtils;
 import com.chama.backend.modules.content.dto.CreateFaqItemRequest;
 import com.chama.backend.modules.content.dto.CreatePartnerRequest;
 import com.chama.backend.modules.content.dto.CreateStoryRequest;
@@ -38,6 +39,7 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -91,6 +93,7 @@ public class ContentService {
 		long publishedEvents = eventRepository.countByStatusAndDeletedAtIsNull(EventStatus.PUBLISHED);
 		long confirmedRegistrations = registrationRepository.countByStatus(RegistrationStatus.CONFIRMED);
 
+		// Baselines históricos do piloto presencial CHAMA somados aos indicadores vivos da plataforma.
 		List<HeadlineMetric> highlights =
 				List.of(
 						new HeadlineMetric(700L + activeStudents, "+", "Jovens alcançados no piloto"),
@@ -101,6 +104,7 @@ public class ContentService {
 				highlights, activeStudents, publishedEvents, confirmedRegistrations);
 	}
 
+	/** Lista paginada de depoimentos publicados ordenados por prioridade de exibição. */
 	@Transactional(readOnly = true)
 	public PageResponse<StoryResponse> listStories(Integer page, Integer pageSize) {
 		Pageable pageable = PaginationParams.of(page, pageSize, Sort.unsorted());
@@ -110,6 +114,7 @@ public class ContentService {
 						.map(this::toStoryResponse));
 	}
 
+	/** Cadastra um novo depoimento de estudante na Home (restrito a ADMIN validado no banco). */
 	@Transactional
 	public StoryResponse createStory(CreateStoryRequest request, UUID callerId) {
 		requireAdmin(callerId);
@@ -125,6 +130,7 @@ public class ContentService {
 		return toStoryResponse(story);
 	}
 
+	/** Remove logicamente (soft delete) um depoimento publicado (restrito a ADMIN). */
 	@Transactional
 	public void deleteStory(UUID storyId, UUID callerId) {
 		requireAdmin(callerId);
@@ -138,6 +144,7 @@ public class ContentService {
 		log.info("Depoimento removido [story_id={}, caller_id={}]", storyId, callerId);
 	}
 
+	/** Lista paginada de parceiros institucionais ativos exibidos na Home. */
 	@Transactional(readOnly = true)
 	public PageResponse<PartnerResponse> listPartners(Integer page, Integer pageSize) {
 		Pageable pageable = PaginationParams.of(page, pageSize, Sort.unsorted());
@@ -147,6 +154,7 @@ public class ContentService {
 						.map(this::toPartnerResponse));
 	}
 
+	/** Cadastra um novo parceiro institucional validando unicidade de slug (inclusive em concorrência). */
 	@Transactional
 	public PartnerResponse createPartner(CreatePartnerRequest request, UUID callerId) {
 		requireAdmin(callerId);
@@ -154,18 +162,28 @@ public class ContentService {
 			throw AppException.conflict(
 					"PARTNER_SLUG_ALREADY_EXISTS", "Já existe um parceiro cadastrado com este slug.");
 		}
-		Partner partner =
-				partnerRepository.saveAndFlush(
-						new Partner(
-								request.slug(),
-								request.name(),
-								request.logoUrl(),
-								request.websiteUrl(),
-								request.displayOrder()));
+		Partner partner;
+		try {
+			partner =
+					partnerRepository.saveAndFlush(
+							new Partner(
+									request.slug(),
+									request.name(),
+									request.logoUrl(),
+									request.websiteUrl(),
+									request.displayOrder()));
+		} catch (DataIntegrityViolationException ex) {
+			if (DatabaseConstraintUtils.isUniqueViolation(ex, "uk_partners_slug")) {
+				throw AppException.conflict(
+						"PARTNER_SLUG_ALREADY_EXISTS", "Já existe um parceiro cadastrado com este slug.");
+			}
+			throw ex;
+		}
 		log.info("Parceiro criado [partner_id={}, caller_id={}]", partner.getId(), callerId);
 		return toPartnerResponse(partner);
 	}
 
+	/** Remove logicamente (soft delete) um parceiro institucional (restrito a ADMIN). */
 	@Transactional
 	public void deletePartner(UUID partnerId, UUID callerId) {
 		requireAdmin(callerId);
@@ -179,6 +197,7 @@ public class ContentService {
 		log.info("Parceiro removido [partner_id={}, caller_id={}]", partnerId, callerId);
 	}
 
+	/** Lista paginada de guias rápidos e conteúdos de apoio (/apoio). */
 	@Transactional(readOnly = true)
 	public PageResponse<SupportResourceResponse> listSupportResources(
 			Integer page, Integer pageSize) {
@@ -189,6 +208,7 @@ public class ContentService {
 						.map(this::toSupportResourceResponse));
 	}
 
+	/** Cadastra um novo guia rápido de apoio (restrito a ADMIN validado no banco). */
 	@Transactional
 	public SupportResourceResponse createSupportResource(
 			CreateSupportResourceRequest request, UUID callerId) {
@@ -207,6 +227,7 @@ public class ContentService {
 		return toSupportResourceResponse(resource);
 	}
 
+	/** Remove logicamente (soft delete) um recurso de apoio (restrito a ADMIN). */
 	@Transactional
 	public void deleteSupportResource(UUID resourceId, UUID callerId) {
 		requireAdmin(callerId);
@@ -223,6 +244,7 @@ public class ContentService {
 				"Recurso de apoio removido [support_resource_id={}, caller_id={}]", resourceId, callerId);
 	}
 
+	/** Lista paginada de perguntas frequentes (/faq), com filtro opcional por categoria. */
 	@Transactional(readOnly = true)
 	public PageResponse<FaqItemResponse> listFaqs(String category, Integer page, Integer pageSize) {
 		Pageable pageable = PaginationParams.of(page, pageSize, Sort.unsorted());
@@ -236,6 +258,7 @@ public class ContentService {
 		return PageResponse.from(result.map(this::toFaqResponse));
 	}
 
+	/** Cadastra um novo item de perguntas frequentes (restrito a ADMIN). */
 	@Transactional
 	public FaqItemResponse createFaq(CreateFaqItemRequest request, UUID callerId) {
 		requireAdmin(callerId);
@@ -250,6 +273,7 @@ public class ContentService {
 		return toFaqResponse(faq);
 	}
 
+	/** Remove logicamente (soft delete) um item de perguntas frequentes (restrito a ADMIN). */
 	@Transactional
 	public void deleteFaq(UUID faqId, UUID callerId) {
 		requireAdmin(callerId);
@@ -263,6 +287,7 @@ public class ContentService {
 		log.info("Item de FAQ removido [faq_id={}, caller_id={}]", faqId, callerId);
 	}
 
+	/** Retorna a versão vigente dos Termos de Compromisso e Política de Privacidade (/privacidade). */
 	@Transactional(readOnly = true)
 	public LegalDocumentResponse getCurrentLegalDocument() {
 		LegalDocument document =

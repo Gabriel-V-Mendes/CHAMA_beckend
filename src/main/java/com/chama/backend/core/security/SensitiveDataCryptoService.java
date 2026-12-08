@@ -21,21 +21,31 @@ import org.springframework.stereotype.Service;
 @Service
 public class SensitiveDataCryptoService {
 
+	/** Prefixo de versão do payload cifrado para permitir futura rotação de chaves. */
 	private static final String FORMAT_PREFIX = "v1:";
+	/** Algoritmo de cifra autenticada AEAD (AES-256 no modo GCM). */
 	private static final String AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding";
+	/** Algoritmo MAC usado na geração de índices cegos determinísticos com pepper. */
 	private static final String HMAC_SHA256_ALGORITHM = "HmacSHA256";
+	/** Tamanho recomendado de IV (nonce) para GCM: 96 bits (12 bytes). */
 	private static final int GCM_IV_LENGTH_BYTES = 12;
+	/** Tamanho da tag de autenticação GCM: 128 bits (16 bytes). */
 	private static final int GCM_TAG_LENGTH_BITS = 128;
+	/** Tamanho mínimo válido de payload binário decodificado: IV (12) + tag GCM (16) = 28 bytes. */
+	private static final int MIN_ENCRYPTED_PAYLOAD_BYTES =
+			GCM_IV_LENGTH_BYTES + (GCM_TAG_LENGTH_BITS / 8);
 
 	private final SecretKey aesKey;
 	private final SecretKey hmacKey;
 	private final SecureRandom secureRandom = new SecureRandom();
 
+	/** Inicializa chaves derivadas para AES-256-GCM e HMAC-SHA256 com normalização consistente de espaços. */
 	public SensitiveDataCryptoService(AppSecurityProperties properties) {
-		this.aesKey = deriveAes256Key(properties.dataEncryptionKey());
+		this.aesKey = deriveAes256Key(properties.dataEncryptionKey().trim());
 		this.hmacKey =
 				new SecretKeySpec(
-						properties.dataHashPepper().getBytes(StandardCharsets.UTF_8), HMAC_SHA256_ALGORITHM);
+						properties.dataHashPepper().trim().getBytes(StandardCharsets.UTF_8),
+						HMAC_SHA256_ALGORITHM);
 	}
 
 	/** Cifra valor sensível com AES-256-GCM e IV aleatório único de 96 bits. */
@@ -70,7 +80,7 @@ public class SensitiveDataCryptoService {
 		}
 		try {
 			byte[] combined = Base64.getDecoder().decode(encryptedValue.substring(FORMAT_PREFIX.length()));
-			if (combined.length <= GCM_IV_LENGTH_BYTES) {
+			if (combined.length < MIN_ENCRYPTED_PAYLOAD_BYTES) {
 				throw new IllegalStateException("Payload cifrado corrompido");
 			}
 			byte[] iv = new byte[GCM_IV_LENGTH_BYTES];
@@ -116,6 +126,7 @@ public class SensitiveDataCryptoService {
 		return "**.***.***/**" + last4.substring(0, 2) + "-" + last4.substring(2);
 	}
 
+	/** Deriva chave binária fixa de 256 bits via SHA-256 sobre o segredo configurado em variável de ambiente. */
 	private SecretKey deriveAes256Key(String rawKey) {
 		try {
 			MessageDigest sha256 = MessageDigest.getInstance("SHA-256");

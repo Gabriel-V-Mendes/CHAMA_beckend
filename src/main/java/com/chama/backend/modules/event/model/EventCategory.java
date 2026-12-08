@@ -3,6 +3,7 @@ package com.chama.backend.modules.event.model;
 import com.fasterxml.jackson.annotation.JsonValue;
 import java.util.Locale;
 
+/** Categorias temáticas aceitas para eventos da plataforma CHAMA (Spec 06 + V6). */
 public enum EventCategory {
 	IDEATHON("ideathon"),
 	WORKSHOP("workshop"),

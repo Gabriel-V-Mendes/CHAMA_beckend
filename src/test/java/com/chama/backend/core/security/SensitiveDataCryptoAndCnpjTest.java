@@ -26,7 +26,8 @@ class SensitiveDataCryptoAndCnpjTest {
 						604800,
 						12,
 						List.of("http://localhost:5173"),
-						10);
+						10,
+						"");
 		cryptoService = new SensitiveDataCryptoService(props);
 	}
 

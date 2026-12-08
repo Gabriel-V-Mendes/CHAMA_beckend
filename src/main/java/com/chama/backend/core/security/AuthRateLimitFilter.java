@@ -42,7 +42,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 					"/api/v1/auth/refresh",
 					"/api/v1/auth/logout",
 					"/api/v1/contact-messages",
-					"/api/v1/partner-companies/register");
+					"/api/v1/partner-companies/register",
+					"/api/v1/admin/collaborators/activate");
 
 	private static final String QUIZ_ATTEMPTS_BUCKET = "/api/v1/quizzes/*/attempts";
 	private static final String QUIZ_PATH_PREFIX = "/api/v1/quizzes/";
@@ -92,8 +93,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 		String key = resolveClientIp(request) + ":" + bucket;
 
 		// Proteção fail-closed contra exaustão de heap sob DDoS distribuído por milhares de IPs.
+		// Reusa o cooldown de limpeza para evitar varredura O(N) em toda requisição sob saturação.
 		if (!counters.containsKey(key) && counters.size() >= MAX_TRACKED_KEYS) {
-			evictExpiredEntries(nowEpochSecond);
+			cleanupExpiredEntriesIfNeeded(nowEpochSecond);
 			if (counters.size() >= MAX_TRACKED_KEYS) {
 				log.warn("Rate limit saturado por volume extremo de IPs [path={}]", bucket);
 				writeTooManyRequests(response, WINDOW_SECONDS);
@@ -128,7 +130,6 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 		filterChain.doFilter(request, response);
 	}
 
-	/** Normaliza a rota para um bucket fixo, evitando explosão de cardinalidade com slugs/UUIDs aleatórios. */
 	private String resolveRateLimitBucket(String path) {
 		if (path == null) {
 			return null;
@@ -136,26 +137,23 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 		if (PROTECTED_POST_PATHS.contains(path)) {
 			return path;
 		}
-		if (path.startsWith(QUIZ_PATH_PREFIX)
-				&& path.endsWith(QUIZ_ATTEMPTS_SUFFIX)
-				&& path.length() > QUIZ_PATH_PREFIX.length() + QUIZ_ATTEMPTS_SUFFIX.length()) {
-			String slug =
-					path.substring(QUIZ_PATH_PREFIX.length(), path.length() - QUIZ_ATTEMPTS_SUFFIX.length());
-			if (!slug.contains("/")) {
-				return QUIZ_ATTEMPTS_BUCKET;
-			}
+		if (matchesSingleSegmentPattern(path, QUIZ_PATH_PREFIX, QUIZ_ATTEMPTS_SUFFIX)) {
+			return QUIZ_ATTEMPTS_BUCKET;
 		}
-		if (path.startsWith(EVENT_PATH_PREFIX)
-				&& path.endsWith(EVENT_REGISTRATIONS_SUFFIX)
-				&& path.length() > EVENT_PATH_PREFIX.length() + EVENT_REGISTRATIONS_SUFFIX.length()) {
-			String eventSegment =
-					path.substring(
-							EVENT_PATH_PREFIX.length(), path.length() - EVENT_REGISTRATIONS_SUFFIX.length());
-			if (!eventSegment.contains("/")) {
-				return EVENT_REGISTRATIONS_BUCKET;
-			}
+		if (matchesSingleSegmentPattern(path, EVENT_PATH_PREFIX, EVENT_REGISTRATIONS_SUFFIX)) {
+			return EVENT_REGISTRATIONS_BUCKET;
 		}
 		return null;
+	}
+
+	private boolean matchesSingleSegmentPattern(String path, String prefix, String suffix) {
+		if (!path.startsWith(prefix)
+				|| !path.endsWith(suffix)
+				|| path.length() <= prefix.length() + suffix.length()) {
+			return false;
+		}
+		String segment = path.substring(prefix.length(), path.length() - suffix.length());
+		return !segment.contains("/");
 	}
 
 	private void writeTooManyRequests(HttpServletResponse response, long retryAfterSeconds)

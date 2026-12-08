@@ -1,3 +1,8 @@
+# ==============================================================================
+# Pipeline de Integração Contínua e DevSecOps — CHAMA Backend
+# Executa build/testes, validação de segredos/SCA/ShellCheck e imagem Docker com
+# permissões mínimas (contents: read) e cancelamento automático de runs obsoletos.
+# ==============================================================================
 name: CI & DevSecOps
 
 on:
@@ -17,6 +22,7 @@ jobs:
   build-and-test:
     name: Build e Testes (Java 25 + Flyway)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout do código
         uses: actions/checkout@v4
@@ -42,6 +48,7 @@ jobs:
   security-checks:
     name: DevSecOps (Secrets + Vulnerabilidades + ShellCheck)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       pull-requests: read
@@ -53,7 +60,7 @@ jobs:
 
       - name: Verificar ausência de arquivos sensíveis versionados (.env, chaves)
         run: |
-          if git ls-files | grep -E '(^|/)(\.env|\.env\.mcp|\.env\.local|\.env\..*\.local|settings\.local\.json|.*\.pem|.*\.key|.*\.p12|.*\.jks)$'; then
+          if git ls-files | grep -E '(^|/)(\.env(\..+)?|settings(\.local)?\.json|.*\.pem|.*\.key|.*\.p12|.*\.jks)$' | grep -Ev '(^|/)\.env(\.mcp)?\.example$'; then
             echo "::error::Arquivo sensível detectado no versionamento Git!"
             exit 1
           fi
@@ -79,6 +86,7 @@ jobs:
   docker-build:
     name: Validar Docker, Compose e Imagem Final
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs: [build-and-test]
     steps:
       - name: Checkout do código

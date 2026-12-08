@@ -45,6 +45,15 @@ public class User {
 	@Column(name = "role", nullable = false, length = 20)
 	private UserRole role;
 
+	@Column(name = "is_repo_collaborator", nullable = false)
+	private boolean isRepoCollaborator = false;
+
+	@Column(name = "github_user_id", unique = true)
+	private Long githubUserId;
+
+	@Column(name = "github_username", unique = true, length = 39)
+	private String githubUsername;
+
 	@Column(name = "xp_total", nullable = false)
 	private long xpTotal = 0L;
 
@@ -119,6 +128,27 @@ public class User {
 		this(email, email, passwordHash, null, role, termsVersion, termsAcceptedAt);
 	}
 
+	/**
+	 * Cria conta administrativa exclusiva para um colaborador registrado na tabela allowlist
+	 * repository_collaborators, garantindo role ADMIN e flag is_repo_collaborator = true.
+	 */
+	public static User createRepositoryCollaboratorAdmin(
+			String fullName,
+			String email,
+			String passwordHash,
+			Long githubUserId,
+			String githubUsername,
+			String termsVersion,
+			Instant termsAcceptedAt) {
+		User user =
+				new User(
+						fullName, email, passwordHash, null, UserRole.ADMIN, termsVersion, termsAcceptedAt);
+		user.isRepoCollaborator = true;
+		user.githubUserId = githubUserId;
+		user.githubUsername = githubUsername;
+		return user;
+	}
+
 	@PrePersist
 	void onCreate() {
 		Instant now = Instant.now();
@@ -154,16 +184,32 @@ public class User {
 	}
 
 	/**
+	 * Promove uma conta existente para administrador total vinculada a um colaborador oficial do
+	 * repositório.
+	 */
+	public void grantRepositoryCollaboratorAdmin(Long githubUserId, String githubUsername) {
+		this.role = UserRole.ADMIN;
+		this.isRepoCollaborator = true;
+		this.githubUserId = githubUserId;
+		this.githubUsername = githubUsername;
+	}
+
+	/**
 	 * Anonimiza PII e desativa a conta em atendimento ao Art. 18 da LGPD (exclusão definitiva pelo
-	 * titular), preservando integridade referencial de registros agregados.
+	 * titular), preservando integridade referencial de registros agregados e revogando privilégios.
 	 */
 	public void anonymizeAndDeactivate(Instant now) {
 		this.fullName = "Usuário anonimizado";
 		this.email = "deleted-" + this.id + "@anonymized.invalid";
+		this.passwordHash = "!ANONYMIZED!";
 		this.bio = null;
 		this.city = null;
 		this.stateUf = null;
 		this.avatarUrl = null;
+		this.role = UserRole.STUDENT;
+		this.isRepoCollaborator = false;
+		this.githubUserId = null;
+		this.githubUsername = null;
 		this.isActive = false;
 		this.deletedAt = now;
 	}
@@ -202,6 +248,18 @@ public class User {
 
 	public UserRole getRole() {
 		return role;
+	}
+
+	public boolean isRepoCollaborator() {
+		return isRepoCollaborator;
+	}
+
+	public Long getGithubUserId() {
+		return githubUserId;
+	}
+
+	public String getGithubUsername() {
+		return githubUsername;
 	}
 
 	public long getXpTotal() {

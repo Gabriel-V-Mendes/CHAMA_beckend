@@ -14,6 +14,7 @@ import com.chama.backend.modules.auth.repository.RefreshTokenRepository;
 import com.chama.backend.modules.company.model.PartnerCompany;
 import com.chama.backend.modules.company.repository.PartnerCompanyRepository;
 import com.chama.backend.modules.company.repository.PartnerOpportunityRepository;
+import com.chama.backend.modules.event.repository.EventRepository;
 import com.chama.backend.modules.user.model.User;
 import com.chama.backend.modules.user.model.UserRole;
 import com.chama.backend.modules.user.repository.UserRepository;
@@ -53,6 +54,9 @@ class PartnerCompanyAndOpportunityIntegrationTest {
 	private PartnerCompanyRepository companyRepository;
 
 	@Autowired
+	private EventRepository eventRepository;
+
+	@Autowired
 	private RefreshTokenRepository refreshTokenRepository;
 
 	@Autowired
@@ -65,6 +69,7 @@ class PartnerCompanyAndOpportunityIntegrationTest {
 	@AfterEach
 	void cleanDatabase() {
 		opportunityRepository.deleteAll();
+		eventRepository.deleteAll();
 		companyRepository.deleteAll();
 		refreshTokenRepository.deleteAll();
 		userRepository.deleteAll();
@@ -364,6 +369,79 @@ class PartnerCompanyAndOpportunityIntegrationTest {
 		mockMvc
 				.perform(get("/api/v1/partner-companies/me").header("Authorization", "Bearer " + tokenA))
 				.andExpect(status().isUnauthorized());
+	}
+
+	/**
+	 * Regressão de segurança e LGPD: empresa PENDING_REVIEW não pode publicar eventos públicos
+	 * (403 COMPANY_NOT_APPROVED), e DELETE /api/v1/users/me também anonimiza a empresa parceira.
+	 */
+	@Test
+	void shouldBlockUnapprovedCompanyFromPublishingEventsAndAnonymizeCompanyOnDeleteUserMe()
+			throws Exception {
+		String regJson =
+				mockMvc
+						.perform(
+								post("/api/v1/partner-companies/register")
+										.with(
+												req -> {
+													req.setRemoteAddr("198.51.100.70");
+													return req;
+												})
+										.contentType(MediaType.APPLICATION_JSON)
+										.content(
+												registerPayload("Empresa Pendente", VALID_CNPJ_A, "pendente@empresa.org")))
+						.andExpect(status().isCreated())
+						.andReturn()
+						.getResponse()
+						.getContentAsString();
+		String partnerToken = JsonPath.read(regJson, "$.access_token");
+		String companyId = JsonPath.read(regJson, "$.company.id");
+
+		// Cria rascunho de evento, mas tentativa de publicar enquanto PENDING_REVIEW é bloqueada com 403.
+		Instant startsAt = Instant.now().plus(20, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+		String eventBody =
+				"""
+				{
+				  "title": "Workshop Pendente",
+				  "description": "Tentativa antes de aprovação.",
+				  "category": "workshop",
+				  "modality": "online",
+				  "online_url": "https://meet.example.org/pendente",
+				  "starts_at": "%s",
+				  "ends_at": "%s"
+				}
+				""".formatted(startsAt, startsAt.plus(2, ChronoUnit.HOURS));
+
+		String eventJson =
+				mockMvc
+						.perform(
+								post("/api/v1/events")
+										.header("Authorization", "Bearer " + partnerToken)
+										.contentType(MediaType.APPLICATION_JSON)
+										.content(eventBody))
+						.andExpect(status().isCreated())
+						.andReturn()
+						.getResponse()
+						.getContentAsString();
+		String eventId = JsonPath.read(eventJson, "$.id");
+
+		mockMvc
+				.perform(
+						post("/api/v1/events/" + eventId + "/publish")
+								.header("Authorization", "Bearer " + partnerToken))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.error.code").value("COMPANY_NOT_APPROVED"));
+
+		// Exclusão via DELETE /api/v1/users/me também anonimiza a PartnerCompany vinculada (LGPD Art. 18).
+		mockMvc
+				.perform(delete("/api/v1/users/me").header("Authorization", "Bearer " + partnerToken))
+				.andExpect(status().isNoContent());
+
+		PartnerCompany anonymized =
+				companyRepository.findById(UUID.fromString(companyId)).orElseThrow();
+		assertThat(anonymized.getDeletedAt()).isNotNull();
+		assertThat(anonymized.getCompanyName()).isEqualTo("Empresa removida");
+		assertThat(anonymized.getCnpjLast4()).isEqualTo("0000");
 	}
 
 	/**

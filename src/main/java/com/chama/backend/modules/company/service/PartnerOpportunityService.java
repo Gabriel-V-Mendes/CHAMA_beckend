@@ -73,10 +73,16 @@ public class PartnerOpportunityService {
 
 		Specification<PartnerOpportunity> spec =
 				(root, query, cb) -> {
+					Join<PartnerOpportunity, PartnerCompany> companyJoin;
 					if (query != null && !Long.class.equals(query.getResultType())) {
-						root.fetch("company", JoinType.INNER);
+						@SuppressWarnings("unchecked")
+						Join<PartnerOpportunity, PartnerCompany> fetchedJoin =
+								(Join<PartnerOpportunity, PartnerCompany>)
+										(Object) root.fetch("company", JoinType.INNER);
+						companyJoin = fetchedJoin;
+					} else {
+						companyJoin = root.join("company", JoinType.INNER);
 					}
-					Join<PartnerOpportunity, PartnerCompany> companyJoin = root.join("company", JoinType.INNER);
 
 					List<Predicate> predicates = new ArrayList<>();
 					predicates.add(cb.isNull(root.get("deletedAt")));
@@ -99,7 +105,8 @@ public class PartnerOpportunityService {
 						predicates.add(
 								cb.like(
 										cb.lower(companyJoin.get("industry")),
-										"%" + industry.trim().toLowerCase(Locale.ROOT) + "%"));
+										"%" + escapeLike(industry.trim().toLowerCase(Locale.ROOT)) + "%",
+										'\\'));
 					}
 					if (stateUf != null && !stateUf.isBlank()) {
 						predicates.add(
@@ -109,7 +116,8 @@ public class PartnerOpportunityService {
 						predicates.add(
 								cb.like(
 										cb.lower(root.get("city")),
-										"%" + city.trim().toLowerCase(Locale.ROOT) + "%"));
+										"%" + escapeLike(city.trim().toLowerCase(Locale.ROOT)) + "%",
+										'\\'));
 					}
 					if (companySlug != null && !companySlug.isBlank()) {
 						predicates.add(
@@ -148,8 +156,11 @@ public class PartnerOpportunityService {
 								() -> AppException.notFound("OPPORTUNITY_NOT_FOUND", "Oportunidade não encontrada."));
 
 		PartnerCompany company = opportunity.getCompany();
+		Instant now = Instant.now();
+		boolean notExpired = opportunity.getExpiresAt() == null || opportunity.getExpiresAt().isAfter(now);
 		boolean isPublic =
 				opportunity.getStatus() == OpportunityStatus.PUBLISHED
+						&& notExpired
 						&& company.getDeletedAt() == null
 						&& company.getVerificationStatus() == CompanyVerificationStatus.APPROVED;
 
@@ -230,11 +241,26 @@ public class PartnerOpportunityService {
 		User caller = requirePartnerOrAdmin(callerId);
 		PartnerOpportunity opportunity = requireManagedOpportunity(opportunityId, caller);
 
-		if (opportunity.getStatus() == OpportunityStatus.ARCHIVED) {
+		if (opportunity.getStatus() == OpportunityStatus.ARCHIVED
+				|| opportunity.getStatus() == OpportunityStatus.CLOSED) {
 			throw AppException.unprocessable(
-					"OPPORTUNITY_NOT_EDITABLE", "Oportunidades arquivadas não podem ser editadas.");
+					"OPPORTUNITY_NOT_EDITABLE",
+					"Oportunidades encerradas ou arquivadas não podem ser editadas.");
+		}
+		if (caller.getRole() != UserRole.ADMIN
+				&& opportunity.getCompany().getVerificationStatus() == CompanyVerificationStatus.SUSPENDED) {
+			throw AppException.forbidden(
+					"COMPANY_NOT_APPROVED",
+					"Empresas suspensas não podem alterar oportunidades.");
 		}
 		validateOpportunityRules(request);
+		if (opportunity.getStatus() == OpportunityStatus.PUBLISHED
+				&& request.expiresAt() != null
+				&& !request.expiresAt().isAfter(Instant.now())) {
+			throw AppException.unprocessable(
+					"OPPORTUNITY_EXPIRED",
+					"Uma oportunidade publicada não pode receber prazo de expiração no passado.");
+		}
 
 		opportunity.updateDetails(
 				request.type(),
@@ -414,5 +440,10 @@ public class PartnerOpportunityService {
 				opportunity.getExpiresAt(),
 				opportunity.getStatus(),
 				opportunity.getCreatedAt());
+	}
+
+	/** Escapa curingas do operador SQL LIKE ('\', '%', '_') para busca literal segura. */
+	private static String escapeLike(String raw) {
+		return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 	}
 }

@@ -12,7 +12,7 @@ import java.util.Locale;
  */
 public record UpdateUserProfileRequest(
 		@NotBlank(message = "Nome completo é obrigatório")
-		@Size(max = 150, message = "Nome completo deve ter no máximo 150 caracteres")
+		@Size(min = 2, max = 150, message = "Nome completo deve ter entre 2 e 150 caracteres")
 		String fullName,
 
 		@Size(max = 1000, message = "Bio deve ter no máximo 1000 caracteres")

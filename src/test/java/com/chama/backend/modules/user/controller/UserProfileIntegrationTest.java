@@ -205,14 +205,30 @@ class UserProfileIntegrationTest {
 				.andExpect(jsonPath("$.items[0].status").value("confirmed"));
 	}
 
-	/** Regressão LGPD Art. 18: DELETE /users/me anonimiza PII, revoga tokens e bloqueia acessos futuros. */
+	/** Regressão LGPD Art. 18, V: GET /users/me/export retorna pacote portátil completo sem vazar hashes. */
+	@Test
+	void shouldExportOwnPersonalDataPortablyWithoutSecrets() throws Exception {
+		mockMvc
+				.perform(get("/api/v1/users/me/export").header("Authorization", "Bearer " + studentToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.exported_at").isNotEmpty())
+				.andExpect(jsonPath("$.profile.email").value(student.getEmail()))
+				.andExpect(jsonPath("$.legal_consent.terms_version").value("2026-11"))
+				.andExpect(jsonPath("$.student_profile.birth_date").value("2007-05-10"))
+				.andExpect(jsonPath("$.event_registrations").isArray())
+				.andExpect(jsonPath("$.quiz_attempts").isArray())
+				.andExpect(jsonPath("$.profile.password_hash").doesNotExist());
+	}
+
+	/** Regressão LGPD Art. 14 & 18: DELETE /users/me anonimiza User, birth_date em StudentProfile e revoga tokens. */
 	@Test
 	void shouldAnonymizeAccountAndRevokeTokensOnDeleteMe() throws Exception {
-		refreshTokenRepository.saveAndFlush(
-				new RefreshToken(
-						student,
-						jwtTokenService.hashToken("token-ativo-" + UUID.randomUUID()),
-						Instant.now().plus(7, ChronoUnit.DAYS)));
+		RefreshToken token =
+				refreshTokenRepository.saveAndFlush(
+						new RefreshToken(
+								student,
+								jwtTokenService.hashToken("token-ativo-" + UUID.randomUUID()),
+								Instant.now().plus(7, ChronoUnit.DAYS)));
 
 		mockMvc
 				.perform(delete("/api/v1/users/me").header("Authorization", "Bearer " + studentToken))
@@ -223,6 +239,17 @@ class UserProfileIntegrationTest {
 		assertThat(updated.getDeletedAt()).isNotNull();
 		assertThat(updated.getFullName()).isEqualTo("Usuário anonimizado");
 		assertThat(updated.getEmail()).endsWith("@anonymized.invalid");
+		assertThat(updated.getPasswordHash()).isEqualTo("!ANONYMIZED!");
+
+		StudentProfile anonymizedProfile =
+				studentProfileRepository.findByUserId(student.getId()).orElseThrow();
+		assertThat(anonymizedProfile.getFullName()).isEqualTo("Usuário anonimizado");
+		assertThat(anonymizedProfile.getBirthDate()).isEqualTo(LocalDate.of(1900, 1, 1));
+		assertThat(anonymizedProfile.getGuardianConsentAt()).isNull();
+		assertThat(anonymizedProfile.getNeighborhood()).isNull();
+
+		RefreshToken revokedToken = refreshTokenRepository.findById(token.getId()).orElseThrow();
+		assertThat(revokedToken.getRevokedAt()).isNotNull();
 
 		mockMvc
 				.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + studentToken))

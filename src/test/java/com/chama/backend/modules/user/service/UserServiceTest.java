@@ -12,6 +12,9 @@ import com.chama.backend.modules.user.dto.CreateUserRequest;
 import com.chama.backend.modules.user.model.User;
 import com.chama.backend.modules.user.model.UserRole;
 import com.chama.backend.modules.user.repository.UserRepository;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,10 +38,17 @@ class UserServiceTest {
 	private PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(12);
 
 	private UserService userService;
+	private UUID adminId;
 
 	@BeforeEach
 	void setUp() {
 		userService = new UserService(userRepository, passwordEncoder);
+		adminId = UUID.randomUUID();
+		User adminCaller =
+				new User("admin@chama.org", "hash", UserRole.ADMIN, "2026-11", Instant.now());
+		org.mockito.Mockito.lenient()
+				.when(userRepository.findById(adminId))
+				.thenReturn(Optional.of(adminCaller));
 	}
 
 	/** Garante persistência com hash BCrypt, xp_total=0, emailVerifiedAt=null e campos normalizados. */
@@ -57,7 +67,7 @@ class UserServiceTest {
 		when(userRepository.existsByEmailIgnoreCase("maria.silva@exemplo.org")).thenReturn(false);
 		when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-		userService.createUser(request);
+		userService.createUser(request, adminId);
 
 		ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
 		verify(userRepository).saveAndFlush(captor.capture());
@@ -93,7 +103,7 @@ class UserServiceTest {
 		when(userRepository.existsByEmailIgnoreCase("contato@institutotech.org")).thenReturn(false);
 		when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-		userService.createUser(request);
+		userService.createUser(request, adminId);
 
 		ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
 		verify(userRepository).saveAndFlush(captor.capture());
@@ -119,7 +129,7 @@ class UserServiceTest {
 						null,
 						UserRole.ADMIN);
 
-		assertThatThrownBy(() -> userService.createUser(request))
+		assertThatThrownBy(() -> userService.createUser(request, adminId))
 				.isInstanceOf(AppException.class)
 				.satisfies(
 						ex -> {
@@ -146,7 +156,7 @@ class UserServiceTest {
 
 		when(userRepository.existsByEmailIgnoreCase("joao@chama.org")).thenReturn(true);
 
-		assertThatThrownBy(() -> userService.createUser(request))
+		assertThatThrownBy(() -> userService.createUser(request, adminId))
 				.isInstanceOf(AppException.class)
 				.satisfies(
 						ex -> {
@@ -175,7 +185,7 @@ class UserServiceTest {
 		when(userRepository.saveAndFlush(any(User.class)))
 				.thenThrow(new DataIntegrityViolationException("uk_users_email"));
 
-		assertThatThrownBy(() -> userService.createUser(request))
+		assertThatThrownBy(() -> userService.createUser(request, adminId))
 				.isInstanceOf(AppException.class)
 				.satisfies(
 						ex -> {

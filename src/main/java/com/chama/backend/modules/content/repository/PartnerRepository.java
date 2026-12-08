@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+/** Repositório de parceiros institucionais exibidos no rodapé e vitrine da Home. */
 public interface PartnerRepository extends JpaRepository<Partner, UUID> {
 
 	Page<Partner> findAllByIsActiveTrueAndDeletedAtIsNullOrderByDisplayOrderAsc(Pageable pageable);

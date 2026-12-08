@@ -13,6 +13,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/** Repositório de eventos com suporte a Specification e lock pessimista para controle de vagas. */
 public interface EventRepository
 		extends JpaRepository<Event, UUID>, JpaSpecificationExecutor<Event> {
 

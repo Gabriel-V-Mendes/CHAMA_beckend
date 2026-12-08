@@ -1,6 +1,8 @@
 package com.chama.backend.modules.event.service;
 
 import com.chama.backend.core.exception.AppException;
+import com.chama.backend.modules.company.model.CompanyVerificationStatus;
+import com.chama.backend.modules.company.repository.PartnerCompanyRepository;
 import com.chama.backend.modules.event.dto.CreateEventRequest;
 import com.chama.backend.modules.event.dto.EventResponse;
 import com.chama.backend.modules.event.dto.UpdateEventRequest;
@@ -8,6 +10,7 @@ import com.chama.backend.modules.event.mapper.EventMapper;
 import com.chama.backend.modules.event.model.Event;
 import com.chama.backend.modules.event.model.EventModality;
 import com.chama.backend.modules.event.model.EventStatus;
+import com.chama.backend.modules.event.repository.EventRegistrationRepository;
 import com.chama.backend.modules.event.repository.EventRepository;
 import com.chama.backend.modules.user.model.User;
 import com.chama.backend.modules.user.model.UserRole;
@@ -19,23 +22,32 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Regras de negócio de criação e publicação de eventos (Spec 06). */
+/** Regras de negócio de criação, edição, publicação e cancelamento de eventos (Spec 06). */
 @Service
 public class EventService {
 
 	private static final Logger log = LoggerFactory.getLogger(EventService.class);
 
 	private final EventRepository eventRepository;
+	private final EventRegistrationRepository eventRegistrationRepository;
 	private final UserRepository userRepository;
+	private final PartnerCompanyRepository partnerCompanyRepository;
 	private final EventMapper eventMapper;
 
 	public EventService(
-			EventRepository eventRepository, UserRepository userRepository, EventMapper eventMapper) {
+			EventRepository eventRepository,
+			EventRegistrationRepository eventRegistrationRepository,
+			UserRepository userRepository,
+			PartnerCompanyRepository partnerCompanyRepository,
+			EventMapper eventMapper) {
 		this.eventRepository = eventRepository;
+		this.eventRegistrationRepository = eventRegistrationRepository;
 		this.userRepository = userRepository;
+		this.partnerCompanyRepository = partnerCompanyRepository;
 		this.eventMapper = eventMapper;
 	}
 
+	/** Cria um novo evento em status DRAFT após validar papel no banco, modalidade e datas. */
 	@Transactional
 	public EventResponse createEvent(CreateEventRequest request, UUID organizerId) {
 		// Evita logar texto livre controlado pelo cliente (request.title) para prevenir Log Injection (CWE-117).
@@ -44,18 +56,7 @@ public class EventService {
 				organizerId,
 				request.category(),
 				request.modality());
-		User organizer =
-				userRepository
-						.findById(organizerId)
-						.filter(u -> u.isActive() && u.getDeletedAt() == null)
-						.orElseThrow(
-								() -> AppException.unauthorized("INVALID_TOKEN", "Conta inativa ou indisponível."));
-
-		// Valida papel diretamente no banco (Spec 06) para impedir escalação via JWT ainda não expirado.
-		if (organizer.getRole() != UserRole.PARTNER && organizer.getRole() != UserRole.ADMIN) {
-			throw AppException.forbidden(
-					"FORBIDDEN", "Apenas parceiros ou administradores podem criar eventos.");
-		}
+		User organizer = requireOrganizerOrAdmin(organizerId, "criar");
 
 		validateLocationForModality(request);
 		validateDateRange(request);
@@ -68,22 +69,27 @@ public class EventService {
 	}
 
 	/**
-	 * Quem não é organizador (com papel PARTNER) nem ADMIN recebe 404, sem revelar que o rascunho
-	 * existe (BOLA/IDOR). O papel é lido do banco, não do token, para refletir alterações recentes de
-	 * conta.
+	 * Publica evento em rascunho. Quem não é organizador (com papel PARTNER) nem ADMIN recebe 404,
+	 * sem revelar que o rascunho existe (BOLA/IDOR). Contas vinculadas a empresas parceiras exigem
+	 * status APPROVED (moderação anti-spam/phishing da Spec 07) antes da publicação pública.
 	 */
 	@Transactional
 	public EventResponse publishEvent(UUID eventId, UUID callerId) {
-		User caller =
-				userRepository
-						.findById(callerId)
-						.filter(u -> u.isActive() && u.getDeletedAt() == null)
-						.orElseThrow(
-								() -> AppException.unauthorized("INVALID_TOKEN", "Conta inativa ou indisponível."));
+		User caller = requireOrganizerOrAdmin(callerId, "publicar");
 
-		if (caller.getRole() != UserRole.PARTNER && caller.getRole() != UserRole.ADMIN) {
-			throw AppException.forbidden(
-					"FORBIDDEN", "Apenas parceiros ou administradores podem publicar eventos.");
+		// Se o parceiro possuir empresa cadastrada, exige aprovação ativa antes de publicar eventos públicos.
+		if (caller.getRole() == UserRole.PARTNER) {
+			partnerCompanyRepository
+					.findByOwnerUserId(callerId)
+					.ifPresent(
+							company -> {
+								if (company.getDeletedAt() != null
+										|| company.getVerificationStatus() != CompanyVerificationStatus.APPROVED) {
+									throw AppException.forbidden(
+											"COMPANY_NOT_APPROVED",
+											"A empresa precisa estar aprovada pela equipe CHAMA antes de publicar eventos.");
+								}
+							});
 		}
 
 		Event event =
@@ -175,6 +181,7 @@ public class EventService {
 
 		event.cancel();
 		event = eventRepository.saveAndFlush(event);
+		eventRegistrationRepository.cancelAllConfirmedByEventId(eventId, Instant.now());
 
 		log.info("Evento cancelado [event_id={}, caller_id={}]", eventId, callerId);
 		return eventMapper.toResponse(event);

@@ -150,10 +150,11 @@ public class QuizService {
 		User activeUser = null;
 		int xpAwarded = 0;
 		if (optionalUserId != null) {
+			// Lock pessimista na linha do usuário serializa envios concorrentes e elimina race condition
+			// (TOCTOU) na regra anti-XP-farming.
 			activeUser =
 					userRepository
-							.findById(optionalUserId)
-							.filter(u -> u.isActive() && u.getDeletedAt() == null)
+							.findActiveByIdForUpdate(optionalUserId)
 							.orElseThrow(
 									() -> AppException.unauthorized("INVALID_TOKEN", "Conta inativa ou indisponível."));
 			if (!attemptRepository.existsByQuizIdAndUserId(quiz.getId(), activeUser.getId())) {
@@ -276,6 +277,9 @@ public class QuizService {
 			}
 		}
 
+		// Critério determinístico de desempate: maior pontuação vence; em caso de empate,
+		// reverseOrder() combinado com max() escolhe o código de trilha alfabeticamente menor
+		// (ex.: "dados" antes de "design", "dev", "produto").
 		String winningCode =
 				scores.entrySet().stream()
 						.max(

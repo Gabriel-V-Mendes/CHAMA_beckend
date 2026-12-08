@@ -43,7 +43,9 @@ public record AppSecurityProperties(
 		List<@NotBlank(message = "Origem CORS não pode ser vazia") String> corsAllowedOrigins,
 
 		@Positive
-		int authRateLimitPerMinute) {
+		int authRateLimitPerMinute,
+
+		String collaboratorBootstrapToken) {
 
 	/** Garante que JWT_SECRET tenha ao menos 32 bytes reais após trim (evita chaves preenchidas por espaços). */
 	@AssertTrue(message = "JWT_SECRET deve possuir ao menos 32 bytes úteis (256 bits)")
@@ -64,7 +66,9 @@ public record AppSecurityProperties(
 	}
 
 	/** Garante separação criptográfica entre chaves de propósito distinto (NIST SP 800-57). */
-	@AssertTrue(message = "JWT_SECRET, DATA_ENCRYPTION_KEY e DATA_HASH_PEPPER devem ser chaves distintas")
+	@AssertTrue(
+			message =
+					"JWT_SECRET, DATA_ENCRYPTION_KEY, DATA_HASH_PEPPER e COLLABORATOR_BOOTSTRAP_TOKEN devem ser chaves distintas")
 	public boolean areCryptographicKeysDistinct() {
 		if (jwtSecret == null || dataEncryptionKey == null || dataHashPepper == null) {
 			return false;
@@ -72,7 +76,25 @@ public record AppSecurityProperties(
 		String jwt = jwtSecret.trim();
 		String enc = dataEncryptionKey.trim();
 		String pep = dataHashPepper.trim();
-		return !jwt.equals(enc) && !jwt.equals(pep) && !enc.equals(pep);
+		if (jwt.equals(enc) || jwt.equals(pep) || enc.equals(pep)) {
+			return false;
+		}
+		if (collaboratorBootstrapToken != null && !collaboratorBootstrapToken.isBlank()) {
+			String boot = collaboratorBootstrapToken.trim();
+			return !boot.equals(jwt) && !boot.equals(enc) && !boot.equals(pep);
+		}
+		return true;
+	}
+
+	/** Quando configurado, o token de bootstrap de colaboradores deve ter >= 32 bytes úteis. */
+	@AssertTrue(
+			message =
+					"COLLABORATOR_BOOTSTRAP_TOKEN deve ficar vazio (desabilitado) ou ter ao menos 32 bytes úteis")
+	public boolean isCollaboratorBootstrapTokenValidWhenPresent() {
+		if (collaboratorBootstrapToken == null || collaboratorBootstrapToken.isBlank()) {
+			return true;
+		}
+		return hasAtLeast32UsefulBytes(collaboratorBootstrapToken);
 	}
 
 	/** Garante conformidade com Spec 04: CORS nunca deve liberar curinga '*'. */

@@ -9,6 +9,7 @@ public final class JwtSubjectExtractor {
 
 	private JwtSubjectExtractor() {}
 
+	/** Extrai e valida o UUID do usuário a partir da claim {@code sub}, lançando 401 se ausente ou inválido. */
 	public static UUID requireUserId(Jwt jwt) {
 		if (jwt == null || jwt.getSubject() == null || jwt.getSubject().isBlank()) {
 			throw AppException.unauthorized("INVALID_TOKEN", "Token sem identificador de usuário válido.");

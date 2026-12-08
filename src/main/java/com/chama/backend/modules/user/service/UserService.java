@@ -7,6 +7,7 @@ import com.chama.backend.modules.user.model.User;
 import com.chama.backend.modules.user.model.UserRole;
 import com.chama.backend.modules.user.repository.UserRepository;
 import java.util.Set;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -14,12 +15,13 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Regras de negócio de criação de usuários no banco de dados. */
+/** Regras de negócio de criação administrativa de usuários no banco de dados. */
 @Service
 public class UserService {
 
 	private static final Logger log = LoggerFactory.getLogger(UserService.class);
-	private static final Set<UserRole> PUBLIC_ALLOWED_ROLES = Set.of(UserRole.STUDENT, UserRole.PARTNER);
+	/** Perfis permitidos via endpoint administrativo (ADMIN é exclusivo da allowlist V9). */
+	private static final Set<UserRole> CREATABLE_ROLES = Set.of(UserRole.STUDENT, UserRole.PARTNER);
 
 	private final UserRepository userRepository;
 	private final PasswordEncoder passwordEncoder;
@@ -30,14 +32,27 @@ public class UserService {
 	}
 
 	/**
-	 * Cria um novo usuário persistindo apenas o hash BCrypt da senha, xp_total = 0 e timestamps
-	 * iniciais idênticos. Perfis privilegiados (ADMIN) são bloqueados no cadastro público.
+	 * Cria um novo usuário sob autorização administrativa (ADMIN validado no banco), persistindo
+	 * apenas hash BCrypt da senha, xp_total = 0 e timestamps iniciais idênticos. Perfis ADMIN
+	 * continuam bloqueados aqui pois exigem vínculo com colaborador oficial do repositório (V9).
 	 */
 	@Transactional
-	public void createUser(CreateUserRequest request) {
-		if (!PUBLIC_ALLOWED_ROLES.contains(request.role())) {
+	public void createUser(CreateUserRequest request, UUID callerId) {
+		User caller =
+				userRepository
+						.findById(callerId)
+						.filter(u -> u.isActive() && u.getDeletedAt() == null)
+						.orElseThrow(
+								() -> AppException.unauthorized("INVALID_TOKEN", "Conta inativa ou indisponível."));
+		if (caller.getRole() != UserRole.ADMIN) {
+			throw AppException.forbidden(
+					"FORBIDDEN", "Apenas administradores podem criar contas diretamente por este endpoint.");
+		}
+
+		if (!CREATABLE_ROLES.contains(request.role())) {
 			throw AppException.unprocessable(
-					"INVALID_USER_ROLE", "Não é permitido criar conta com este perfil pelo cadastro público.");
+					"INVALID_USER_ROLE",
+					"Não é permitido criar conta ADMIN por este endpoint; use a ativação oficial de colaboradores.");
 		}
 
 		if (userRepository.existsByEmailIgnoreCase(request.email())) {
@@ -65,6 +80,6 @@ public class UserService {
 			throw ex;
 		}
 
-		log.info("Usuário criado [user_id={}, role={}]", user.getId(), user.getRole());
+		log.info("Usuário criado [user_id={}, role={}, caller_id={}]", user.getId(), user.getRole(), callerId);
 	}
 }

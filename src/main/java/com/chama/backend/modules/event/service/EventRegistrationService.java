@@ -40,6 +40,7 @@ public class EventRegistrationService {
 		this.userRepository = userRepository;
 	}
 
+	/** Inscreve estudante ou administrador em um evento publicado, sob lock pessimista contra overbooking. */
 	@Transactional
 	public EventRegistrationResponse register(UUID eventId, UUID userId) {
 		User user =
@@ -50,9 +51,9 @@ public class EventRegistrationService {
 								() -> AppException.unauthorized("INVALID_TOKEN", "Conta inativa ou indisponível."));
 
 		// Valida papel diretamente no banco (Spec 06) para impedir inscrições com JWT desatualizado.
-		if (user.getRole() != UserRole.STUDENT) {
+		if (user.getRole() != UserRole.STUDENT && user.getRole() != UserRole.ADMIN) {
 			throw AppException.forbidden(
-					"FORBIDDEN", "Apenas estudantes podem se inscrever em eventos.");
+					"FORBIDDEN", "Apenas estudantes ou administradores podem se inscrever em eventos.");
 		}
 
 		// Rascunhos são tratados como inexistentes para não revelar eventos ainda não publicados.
@@ -160,7 +161,7 @@ public class EventRegistrationService {
 		UUID callerId = caller.getId();
 		return caller.getRole() == UserRole.ADMIN
 				|| registration.getUser().getId().equals(callerId)
-				|| event.getOrganizer().getId().equals(callerId);
+				|| (caller.getRole() == UserRole.PARTNER && event.getOrganizer().getId().equals(callerId));
 	}
 
 	private AppException registrationNotFound() {

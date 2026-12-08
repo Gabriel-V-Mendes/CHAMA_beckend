@@ -1,4 +1,6 @@
 -- Rollback manual da migração V6__add_frontend_pages_schema.sql
+-- Pré-requisito: executar U7__rollback_seed_initial_chama_content.sql antes deste script.
+-- ATENÇÃO: remove todas as tabelas das páginas institucionais, contato e quizzes (operação destrutiva).
 
 DROP TABLE IF EXISTS legal_documents;
 DROP TABLE IF EXISTS faq_items;

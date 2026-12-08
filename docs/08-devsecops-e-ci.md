@@ -23,12 +23,13 @@ flowchart LR
 
 Dispara automaticamente em `push` e `pull_request` nas branches `main` e `develop`, usando `permissions: contents: read` (menor privilégio):
 
-1. **`build-and-test`**: configura JDK 25 (Temurin) com cache Maven e executa `./mvnw clean verify -B` (compilação, testes unitários/integração, validação de migrações Flyway `V1`–`V8` e Hibernate `ddl-auto=validate`). Em caso de falha, publica os relatórios Surefire como artefato.
+1. **`build-and-test`**: configura JDK 25 (Temurin) com cache Maven e executa `./mvnw clean verify -B` (compilação, testes unitários/integração, validação de migrações Flyway `V1`–`V9` e Hibernate `ddl-auto=validate`). Em caso de falha, publica os relatórios Surefire como artefato.
 2. **`security-checks`**:
-   - Verifica se nenhum arquivo sensível (`.env`, `.env.mcp`, `.pem`, `.key`) foi versionado no Git.
+   - Verifica se nenhum arquivo sensível (`.env`, `.env.*` exceto `*.example`, `.pem`, `.key`, `.p12`, `.jks`, `settings*.json`) foi versionado no Git.
+   - **ShellCheck** sobre todos os scripts em `scripts/*.sh`.
    - **Gitleaks** (com [`.gitleaks.toml`](../.gitleaks.toml)) para detectar vazamento de senhas, tokens e chaves em commits.
-   - **Trivy** (`vuln`, `misconfig`, `secret`) sobre `pom.xml`, `Dockerfile` e `docker-compose.yml`, falhando em vulnerabilidades `HIGH`/`CRITICAL` corrigíveis.
-3. **`docker-build`** *(depende de `build-and-test`)*: valida `docker compose config -q` e executa `docker build` da imagem multi-stage garantindo reprodutibilidade para todo o time.
+   - **Trivy** (`vuln,misconfig`) sobre `pom.xml`, `Dockerfile` e `docker-compose.yml`, falhando em vulnerabilidades `HIGH`/`CRITICAL` corrigíveis.
+3. **`docker-build`** *(depende de `build-and-test`)*: valida `docker compose config -q`, executa `docker build` da imagem multi-stage e roda **Trivy image scan** na imagem construída.
 
 ### Governança Adicional (`.github/` e raiz)
 - [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md) — Checklist obrigatório de Spec-First, LGPD, OWASP, Flyway/rollback e testes.
@@ -56,7 +57,7 @@ O [`application.properties`](../src/main/resources/application.properties) **nun
 spring.config.import=optional:file:.env[.properties]
 spring.datasource.url=${DB_URL:jdbc:postgresql://localhost:5432/postgres}
 spring.datasource.username=${DB_USERNAME:chama_app}
-spring.datasource.password=${DB_PASSWORD:}
+spring.datasource.password=${DB_PASSWORD}
 ```
 1. Copie [`.env.example`](../.env.example) para `.env` e preencha suas credenciais locais.
 2. Proteja o arquivo: `chmod 600 .env`.
@@ -74,6 +75,6 @@ Para consultas via Antigravity / agente de IA sem risco de alteração de dados 
 - O script [`scripts/setup-postgres-security.sh`](../scripts/setup-postgres-security.sh) cria a role `chama_mcp_readonly` com:
   - `default_transaction_read_only = on` (escrita/remoção bloqueadas no motor PostgreSQL);
   - `statement_timeout = 5s` (proteção anti-DoS);
-  - **Column-Level Security:** libera `SELECT` apenas nas colunas seguras de `users`, **bloqueando `password_hash`**, **bloqueando totalmente `refresh_tokens`** e ocultando `birth_date`/`neighborhood` de `student_profiles` (LGPD Art. 14).
-- O wrapper [`scripts/mcp-postgres.sh`](../scripts/mcp-postgres.sh) lê `DATABASE_READONLY_URL` exclusivamente do `.env.mcp` (`chmod 600`, ignorado pelo Git), mantendo a configuração local do cliente MCP **sem nenhuma senha em texto claro**.
-- Após a primeira subida do Spring Boot (que aplica as migrações Flyway `V1`–`V8`), reexecute `setup-postgres-security.sh` para aplicar o *Column-Level Security* sobre `users`, `student_profiles`, `refresh_tokens`, `events`, `event_registrations` e `flyway_schema_history` (as demais tabelas, como `partner_companies` e `contact_messages`, permanecem bloqueadas para `chama_mcp_readonly` por *fail-closed* via `REVOKE ALL`).
+  - **Column-Level Security (V1–V9):** revoga `PUBLIC` de todas as tabelas; em `users`, bloqueia `password_hash` e PII direto (`full_name`, `email`, `bio`, `avatar_url`); bloqueia totalmente `refresh_tokens`; oculta PII de menores em `student_profiles` (`full_name`, `birth_date`, `neighborhood`, `guardian_consent_at`); oculta PII de `contact_messages` (`full_name`, `contact`, `message`); e bloqueia `cnpj_encrypted`, `cnpj_hash` e `corporate_email_encrypted` em `partner_companies`.
+- O wrapper [`scripts/mcp-postgres.sh`](../scripts/mcp-postgres.sh) lê `DATABASE_READONLY_URL` exclusivamente do `.env.mcp` (`chmod 600`, ignorado pelo Git), mantendo a configuração local do cliente MCP (ex.: `~/.gemini/settings.json`) **sem nenhuma senha em texto claro**.
+- Após a primeira subida do Spring Boot (que aplica as migrações Flyway `V1`–`V9`), reexecute `setup-postgres-security.sh` para aplicar o *Column-Level Security* sobre todas as tabelas recém-criadas.

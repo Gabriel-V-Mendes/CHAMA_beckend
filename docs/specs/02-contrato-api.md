@@ -16,18 +16,20 @@
   - `admin` (equipe gestora CHAMA)
 
 ### Endpoints de Usuários (`/api/v1/users`)
-- `POST /api/v1/users` (`204 No Content`, público com rate limit por IP) — Criação de nova conta no banco de dados (Tarefa 1).
+- `GET /api/v1/users` (`200 OK`, autenticado — `ADMIN`, paginado, filtro opcional `?role=`) — Lista usuários ativos para gestão administrativa.
+- `POST /api/v1/users` (`204 No Content`, autenticado — `ADMIN`, com rate limit por IP) — Criação administrativa de contas `student` ou `partner` (ex.: escolas/instituições parceiras).
   - Request: `{ "full_name", "email", "password", "bio?", "city?", "state_uf?", "role" }`
   - Regras:
+    - Exige autenticação com papel `ADMIN` validado no banco (autocadastro público deve usar `POST /api/v1/auth/register` com LGPD Art. 14 para estudantes ou `POST /api/v1/partner-companies/register` com moderação para empresas parceiras).
     - Senha validada com política forte e persistida apenas como hash BCrypt (custo >= 12).
     - `xp_total` inicializado automaticamente em `0`; `email_verified_at` inicia nulo; `created_at` e `updated_at` gravados com o mesmo timestamp.
-    - Apenas os perfis `student` e `partner` podem ser selecionados no cadastro público (`admin` é rejeitado por segurança).
+    - Apenas os perfis `student` e `partner` podem ser criados neste endpoint (`admin` é rejeitado pois exige vínculo na allowlist `repository_collaborators` da V9).
   - Response: vazio (`204 No Content`).
-  - Erros de negócio: `422 INVALID_USER_ROLE` (tentativa de criar `admin`), `409 EMAIL_ALREADY_EXISTS`, `422 VALIDATION_ERROR` (inclui UF inválida ou senha > 72 bytes UTF-8), `400 MALFORMED_REQUEST` (campos desconhecidos / Mass Assignment), `429 RATE_LIMIT_EXCEEDED`.
-  - *Nota de evolução (LGPD / governança):* `POST /api/v1/users` atende ao contrato enxuto da Tarefa 1 (`204 No Content`); em próximas sprints, evoluir verificação de e-mail (`email_verified_at`), aprovação administrativa para `partner` antes da publicação de eventos públicos e exigência unificada de aceite de termos/consentimento de menores (LGPD Art. 14).
-- `GET /api/v1/users/me` (`200 OK`, autenticado) — Retorna perfil completo seguro do titular para a página `/usuario` (`id`, `full_name`, `email`, `bio`, `city`, `state_uf`, `neighborhood`, `avatar_url`, `role`, `xp_total`, `email_verified_at`, `created_at`).
+  - Erros de negócio: `401 UNAUTHORIZED`, `403 FORBIDDEN`, `422 INVALID_USER_ROLE` (tentativa de criar `admin`), `409 EMAIL_ALREADY_EXISTS`, `422 VALIDATION_ERROR` (inclui UF inválida ou senha > 72 bytes UTF-8), `400 MALFORMED_REQUEST` (campos desconhecidos / Mass Assignment), `429 RATE_LIMIT_EXCEEDED`.
+- `GET /api/v1/users/me` (`200 OK`, autenticado) — Retorna perfil completo seguro do titular para a página `/usuario` (`id`, `full_name`, `email`, `bio`, `city`, `state_uf`, `neighborhood`, `avatar_url`, `role`, `is_repo_collaborator`, `github_username`, `xp_total`, `email_verified_at`, `created_at`).
+- `GET /api/v1/users/me/export` (`200 OK`, autenticado) — Exportação portátil em JSON dos dados pessoais do titular mantidos na plataforma (LGPD Art. 18, V): perfil, inscrições em eventos, tentativas de quizzes e, se aplicável, perfil mascarado de empresa parceira.
 - `PATCH /api/v1/users/me` (`200 OK`, autenticado) — Atualiza dados editáveis do próprio perfil (`full_name`, `bio?`, `city?`, `state_uf?`, `neighborhood?`, `avatar_url?` validado por `@SafeHttpUrl`). Rejeita campos privilegiados (`role`, `xp_total`, `is_active`) com `400 MALFORMED_REQUEST`.
-- `DELETE /api/v1/users/me` (`204 No Content`, autenticado) — Exclusão/anonimização definitiva da conta do titular (LGPD Art. 18), revogando todos os refresh tokens ativos.
+- `DELETE /api/v1/users/me` (`204 No Content`, autenticado) — Exclusão/anonimização definitiva da conta do titular (LGPD Art. 14 e Art. 18): anonimiza `users` (incluindo inutilização de `password_hash`), anonimiza `student_profiles` (incluindo `birth_date` e `guardian_consent_at`), anonimiza `partner_companies` e arquiva `partner_opportunities` (quando aplicável), desvincula `repository_collaborators` e revoga todos os refresh tokens ativos.
 - `GET /api/v1/users/me/registrations` (`200 OK`, autenticado, paginado) — Lista inscrições em eventos do usuário autenticado ("Meus eventos" em `/usuario`).
 - `GET /api/v1/users/me/quiz-attempts` (`200 OK`, autenticado, paginado) — Histórico de tentativas de quizzes do usuário autenticado (`/usuario`).
 
@@ -58,8 +60,8 @@
     `state_uf` obrigatórios salvo `modality = "online"`; `online_url` obrigatório salvo
     `modality = "presencial"`.
   - Response: `{ "id", "organizer_id", "title", "description", "category", "modality", "city",
-    "state_uf", "address", "online_url", "starts_at", "ends_at", "registration_closes_at",
-    "capacity", "status", "created_at" }`
+    "state_uf", "address", "online_url", "cover_image_url?", "starts_at", "ends_at",
+    "registration_closes_at", "capacity", "status", "created_at" }`
   - Erros de negócio: `422 EVENT_LOCATION_REQUIRED`, `422 EVENT_ONLINE_URL_REQUIRED`,
     `422 EVENT_INVALID_DATE_RANGE`, `403 FORBIDDEN` (papel sem permissão de organizar eventos).
 - `PATCH /api/v1/events/{event_id}` (`200 OK`, autenticado — `PARTNER` dono ou `ADMIN`) — Atualiza dados de um evento ainda em `draft` (inclui `cover_image_url?`). Erros: `404 EVENT_NOT_FOUND`, `422 EVENT_NOT_EDITABLE`.
@@ -67,19 +69,19 @@
   `ADMIN`) — Muda o status de `draft` para `published`, abrindo o evento para inscrições. Sem corpo.
   - Response: mesmo formato de `POST /api/v1/events`, com `"status": "published"`.
   - Erros de negócio: `404 EVENT_NOT_FOUND` (inexistente, removido ou de outro organizador — BOLA/IDOR,
-    sem revelar que o rascunho existe), `422 EVENT_INVALID_STATUS_TRANSITION` (evento não está em
+    sem revelar que o rascunho existe), `403 COMPANY_NOT_APPROVED` (parceiro corporativo ainda `pending_review` ou `suspended`), `422 EVENT_INVALID_STATUS_TRANSITION` (evento não está em
     `draft`), `422 EVENT_ALREADY_STARTED` (`starts_at` já passou), `400 INVALID_PARAMETER` (`event_id` não é UUID), `403 FORBIDDEN` (papel diferente de `partner`/`admin` no banco).
-- `POST /api/v1/events/{event_id}/cancel` (`200 OK`, autenticado — `PARTNER` dono ou `ADMIN`) — Cancela um evento em `draft` ou `published`. Erros: `404 EVENT_NOT_FOUND`, `422 EVENT_INVALID_STATUS_TRANSITION`.
-- `POST /api/v1/events/{event_id}/registrations` (`201 Created`, autenticado — `STUDENT`, com rate limit por IP) — Inscreve o
+- `POST /api/v1/events/{event_id}/cancel` (`200 OK`, autenticado — `PARTNER` dono ou `ADMIN`) — Cancela um evento em `draft` ou `published` e cancela em lote as inscrições `confirmed` associadas. Erros: `404 EVENT_NOT_FOUND`, `422 EVENT_INVALID_STATUS_TRANSITION`.
+- `POST /api/v1/events/{event_id}/registrations` (`201 Created`, autenticado — `STUDENT` ou `ADMIN`, com rate limit por IP) — Inscreve o
   usuário autenticado no evento. Sem corpo: o `user_id` vem sempre do token (nunca do payload).
   - Response: `{ "id", "event_id", "status", "registered_at" }` — `status` sempre `confirmed`.
   - Regras: evento precisa estar `published`, não removido, e dentro do prazo
     (`registration_closes_at`, ou `starts_at` se nulo). Inscrição cancelada anteriormente é reativada.
-    Unicidade por `(event_id, user_id)` e capacidade validadas em múltiplas camadas: constraint `UNIQUE` no banco (`uq_event_registrations_event_user`), lock pessimista (`SELECT ... FOR UPDATE`) na linha do evento, tradução de `SQLState 23505` em `409 ALREADY_REGISTERED` e rate limit por IP (sem duplicidade nem overbooking em concorrência).
+    Unicidade por `(event_id, user_id)` e capacidade validadas sob lock da linha do evento + constraint `UNIQUE` no banco (sem duplicidade nem overbooking em concorrência).
   - Erros de negócio: `404 EVENT_NOT_FOUND` (inexistente, removido ou `draft`),
     `422 EVENT_REGISTRATION_CLOSED` (prazo encerrado ou evento `cancelled`/`completed`),
-    `409 ALREADY_REGISTERED`, `409 EVENT_FULL`, `429 RATE_LIMIT_EXCEEDED`, `400 INVALID_PARAMETER` (`event_id` não é UUID),
-    `403 FORBIDDEN` (papel diferente de `student`).
+    `409 ALREADY_REGISTERED`, `409 EVENT_FULL`, `400 INVALID_PARAMETER` (`event_id` não é UUID),
+    `403 FORBIDDEN` (papel diferente de `student`/`admin`), `429 RATE_LIMIT_EXCEEDED`.
 - `DELETE /api/v1/events/{event_id}/registrations/{registration_id}` (`204 No Content`, autenticado —
   dono da inscrição, `PARTNER` organizador do evento ou `ADMIN`) — Cancela a inscrição, liberando a
   vaga. A linha é mantida com `status = cancelled` e `cancelled_at` preenchido; uma nova inscrição do
@@ -113,6 +115,12 @@
 
 ### Endpoints de Empresas Parceiras e Oportunidades (Spec 07)
 - Contrato detalhado em [Spec 07 — Empresas Parceiras, Oportunidades e Hardening de Dados](./07-empresas-parceiras-e-oportunidades.md) cobrindo `/api/v1/partner-companies/**` e `/api/v1/opportunities/**`.
+
+### Endpoints Administrativos e Colaboradores Oficiais do Repositório (V9)
+- `POST /api/v1/admin/collaborators/activate` (`201 Created`, público com rate limit + token `COLLABORATOR_BOOTSTRAP_TOKEN` validado em tempo constante) — Ativa a conta `ADMIN` (com `is_repo_collaborator = true`) estritamente para um colaborador registrado na allowlist `repository_collaborators` (`Gabriel-V-Mendes`, `Montews`, `akaMaverick`, `Galmreis`). Usuários fora da allowlist recebem `403 NOT_REPOSITORY_COLLABORATOR`.
+- `GET /api/v1/admin/collaborators` (`200 OK`, `ADMIN`) — Lista os colaboradores oficiais registrados no repositório e o status de ativação de cada conta.
+- `POST /api/v1/admin/collaborators/{github_username}/link-user` (`200 OK`, `ADMIN` com `is_repo_collaborator = true`) — Promove e vincula uma conta já cadastrada a `ADMIN` exclusivamente para um colaborador oficial da allowlist ainda não ativado.
+- `GET /api/v1/users` (`200 OK`, `ADMIN`, paginado, filtro opcional `?role=student|partner|admin`) — Lista usuários ativos da plataforma sem expor credenciais.
 
 ## 3. Paginação Padrão (Listagens)
 Query params: `?page=1&page_size=20` (máximo permitido: `page_size=100`).
@@ -163,6 +171,6 @@ Nunca retornar stack traces ou mensagens cruas de banco de dados.
 - `GET /api/health` — Endpoint legado mantido por retrocompatibilidade.
 
 ## 7. Documentação Interativa (OpenAPI 3 / Swagger UI)
-- Todos os controllers REST (`AuthController`, `UserController`, `EventController`, `PartnerCompanyController`, `PartnerOpportunityController`, `QuizController`, `ContactMessageController`, `ContentController` e `HealthController`) são documentados com `@Tag`, `@Operation(summary, description)` e `@SecurityRequirement` (SpringDoc OpenAPI 3 + `OpenApiConfig`).
-- **Fail-closed em produção:** `springdoc.api-docs.enabled=false` e `springdoc.swagger-ui.enabled=false` em `application.properties` (`openApiSecurityFilterChain` com `@ConditionalOnProperty` sequer é registrada).
-- **Ambiente `dev` (`application-dev.properties`):** expõe `GET /v3/api-docs` e `GET /swagger-ui.html` (apenas `GET`, com headers de segurança e CSP isolada em `SecurityConfig.openApiSecurityFilterChain`).
+- Todos os controllers REST são documentados com `@Tag`, `@Operation(summary, description)` e `@SecurityRequirement` (SpringDoc OpenAPI 3).
+- **Fail-closed em produção:** `springdoc.api-docs.enabled=false` e `springdoc.swagger-ui.enabled=false` em `application.properties` (cadeia HTTP dedicada sequer é registrada).
+- **Ambiente `dev` (`application-dev.properties`):** expõe `GET /v3/api-docs` e `GET /swagger-ui.html` (apenas `GET`, com headers de segurança e CSP isolada).

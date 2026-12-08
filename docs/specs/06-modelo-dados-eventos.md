@@ -93,27 +93,27 @@ Constraints adicionais de consistência de localidade/modalidade e datas:
 - `idx_events_organizer_id` em `events (organizer_id)`
 - `idx_events_status` em `events (status)`
 - `idx_events_starts_at` em `events (starts_at)`
-- `idx_event_registrations_event_status` em `event_registrations (event_id, status)` *(substituiu `idx_event_registrations_event_id` na V5)*
+- `idx_event_registrations_event_status` em `event_registrations (event_id, status)` (substituiu `idx_event_registrations_event_id` na V5 para otimizar contagens de vagas confirmadas)
 - `idx_event_registrations_user_id` em `event_registrations (user_id)`
 
 ## 5. Por Que Não Normalizar em `states`/`cities` (Trade-off)
 
 - **A favor de tabelas separadas:** integridade referencial (impede duas grafias da mesma cidade),
-  catálogo central reaproveitável por outras entidades (ex.: futura `schools`), espaço para guardar
-  código IBGE.
-- **A favor de colunas de texto (escolha atual):** consistente com `student_profiles.city` já
-  existente no projeto; evita 2 tabelas + JOIN extra em toda consulta de evento; nenhuma outra entidade
-  do domínio hoje precisa de localização estruturada.
-- **Gatilho para revisitar:** se outra entidade (ex.: `schools`/`partners`) também precisar de
-  cidade/estado, ou se surgir um requisito de autocomplete/validação de cidades reais, migrar `city`/
-  `state_uf` de `events` para um catálogo normalizado compensa.
+  catálogo central reaproveitável por outras entidades, espaço para guardar código IBGE.
+- **A favor de colunas de texto (escolha atual):** consistente com `student_profiles.city`,
+  `users.city`/`state_uf` (V4), `partner_companies` e `partner_opportunities` (V8); evita JOINs extras
+  em listagens públicas filtradas, compensando com normalização consistente (`EventMapper.normalizeCity`)
+  e `CHECK` de UF de 2 letras maiúsculas.
+- **Gatilho para revisitar:** já que múltiplas entidades hoje compartilham `city`/`state_uf`, caso
+  surja requisito de autocomplete/código IBGE oficial no front-end, evoluir para um catálogo
+  normalizado em uma futura migração.
 
 ## 6. Migrações Flyway
 
-- [`V2__create_events_schema.sql`](../../src/main/resources/db/migration/V2__create_events_schema.sql) (rollback: [`U2__rollback_create_events_schema.sql`](../db/rollback/U2__rollback_create_events_schema.sql)) — cria `events`.
-- [`V3__create_event_registrations.sql`](../../src/main/resources/db/migration/V3__create_event_registrations.sql) (rollback: [`U3__rollback_create_event_registrations.sql`](../db/rollback/U3__rollback_create_event_registrations.sql)) — cria `event_registrations`.
-- [`V5__security_and_integrity_hardening.sql`](../../src/main/resources/db/migration/V5__security_and_integrity_hardening.sql) (rollback: [`U5__rollback_security_and_integrity_hardening.sql`](../db/rollback/U5__rollback_security_and_integrity_hardening.sql)) — adiciona `chk_events_registration_closes_before_start`, `chk_events_state_uf_format` e `idx_event_registrations_event_status`.
-- [`V6__add_frontend_pages_schema.sql`](../../src/main/resources/db/migration/V6__add_frontend_pages_schema.sql) (rollback: [`U6__rollback_add_frontend_pages_schema.sql`](../db/rollback/U6__rollback_add_frontend_pages_schema.sql)) — adiciona categoria `IDEATHON` e coluna `cover_image_url` em `events`.
+- [`V2__create_events_schema.sql`](../../src/main/resources/db/migration/V2__create_events_schema.sql) / [`U2`](../db/rollback/U2__rollback_create_events_schema.sql) — tabela `events`.
+- [`V3__create_event_registrations.sql`](../../src/main/resources/db/migration/V3__create_event_registrations.sql) / [`U3`](../db/rollback/U3__rollback_create_event_registrations.sql) — tabela `event_registrations`.
+- [`V5__security_and_integrity_hardening.sql`](../../src/main/resources/db/migration/V5__security_and_integrity_hardening.sql) / [`U5`](../db/rollback/U5__rollback_security_and_integrity_hardening.sql) — índice composto `idx_event_registrations_event_status`, `chk_events_state_uf_format` e `chk_events_registration_closes_before_start`.
+- [`V6__add_frontend_pages_schema.sql`](../../src/main/resources/db/migration/V6__add_frontend_pages_schema.sql) / [`U6`](../db/rollback/U6__rollback_add_frontend_pages_schema.sql) — coluna `cover_image_url` e categoria `IDEATHON`.
 
 O lock de capacidade é feito por `EventRepository.findActiveByIdForUpdate` (`@Lock(PESSIMISTIC_WRITE)`
 → `SELECT ... FOR UPDATE`), coberto pelo teste de regressão

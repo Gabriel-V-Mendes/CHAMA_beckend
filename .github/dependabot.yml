@@ -1,3 +1,7 @@
+# ==============================================================================
+# Atualização automática de dependências (Dependabot) — CHAMA Backend
+# Monitora semanalmente bibliotecas Maven, GitHub Actions e imagens Docker.
+# ==============================================================================
 version: 2
 updates:
   - package-ecosystem: maven

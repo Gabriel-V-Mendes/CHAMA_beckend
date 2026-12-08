@@ -85,8 +85,8 @@ public class EventQueryService {
 								cb.equal(root.get("stateUf"), stateUf.trim().toUpperCase(Locale.ROOT)));
 					}
 					if (city != null && !city.isBlank()) {
-						String pattern = "%" + city.trim().toLowerCase(Locale.ROOT) + "%";
-						predicates.add(cb.like(cb.lower(root.get("city")), pattern));
+						String pattern = "%" + escapeLike(city.trim().toLowerCase(Locale.ROOT)) + "%";
+						predicates.add(cb.like(cb.lower(root.get("city")), pattern, '\\'));
 					}
 					if (startsFrom != null) {
 						predicates.add(cb.greaterThanOrEqualTo(root.get("startsAt"), startsFrom));
@@ -180,5 +180,10 @@ public class EventQueryService {
 								eventMapper.toPublicResponse(
 										event, confirmedByEvent.getOrDefault(event.getId(), 0L), now));
 		return PageResponse.from(mapped);
+	}
+
+	/** Escapa caracteres curinga do operador SQL LIKE ('\', '%', '_') para busca literal segura. */
+	private static String escapeLike(String raw) {
+		return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 	}
 }

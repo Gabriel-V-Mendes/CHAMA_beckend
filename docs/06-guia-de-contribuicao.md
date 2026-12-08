@@ -45,7 +45,7 @@ Nunca desenvolva nem faça push direto na branch `main` durante features do dia 
 
 ## 2. Coordenação Entre Colaboradores (Evitando Conflitos)
 
-- **Migrações Flyway (`V1`–`V8`, próxima `V9__`):**
+- **Migrações Flyway (`V1`–`V9`, próxima `V10__`):**
   - Se dois colaboradores criarem a mesma numeração `V{N}__...sql` em branches paralelas, o segundo PR a entrar na `main` quebrará o Flyway.
   - **Regra:** antes do merge, faça `git fetch origin && git rebase origin/main` e renomeie sua migração para o próximo número sequencial disponível caso outra já tenha entrado na `main`.
 - **Escopo enxuto por PR:**

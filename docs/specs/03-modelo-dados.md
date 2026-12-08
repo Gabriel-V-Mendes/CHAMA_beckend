@@ -4,7 +4,7 @@
 - **Chaves Primárias:** `id` do tipo `UUID` (gerado via aplicação ou `gen_random_uuid()`).
 - **Auditoria Obrigatória:** Toda tabela de domínio deve conter `created_at` (`TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`) e `updated_at` (`TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP`).
 - **Soft Delete (quando aplicável):** `deleted_at` (`TIMESTAMPTZ NULL`) para entidades que exigem histórico ou retenção controlada.
-- **Nomenclatura:** `snake_case`, tabelas no plural (`users`, `student_profiles`, `refresh_tokens`, `events`, `event_registrations`, `contact_messages`, `quizzes`, `quiz_tracks`, `quiz_questions`, `quiz_options`, `quiz_attempts`, `stories`, `partners`, `support_resources`, `faq_items`, `legal_documents`, `partner_companies`, `partner_opportunities`).
+- **Nomenclatura:** `snake_case`, tabelas no plural (`users`, `student_profiles`, `refresh_tokens`, `events`, `event_registrations`, `contact_messages`, `quizzes`, `quiz_tracks`, `quiz_questions`, `quiz_options`, `quiz_attempts`, `stories`, `partners`, `support_resources`, `faq_items`, `legal_documents`, `partner_companies`, `partner_opportunities`, `repository_collaborators`).
 
 > Para o detalhamento completo das tabelas de eventos/inscrições e de empresas parceiras/oportunidades, consulte a [Spec 06 — Modelo de Dados: Eventos](./06-modelo-dados-eventos.md) e a [Spec 07 — Empresas Parceiras e Oportunidades](./07-empresas-parceiras-e-oportunidades.md).
 
@@ -21,6 +21,9 @@ Armazena credenciais, dados básicos de perfil, gamificação, papel de acesso e
 - `state_uf` (VARCHAR(2), NULLABLE) — *sigla UF de 2 letras opcional (V4)*
 - `avatar_url` (VARCHAR(500), NULLABLE) — *URL pública do avatar do usuário (V6)*
 - `role` (VARCHAR(20), CHECK IN `STUDENT`, `PARTNER`, `ADMIN`)
+- `is_repo_collaborator` (BOOLEAN, NOT NULL, DEFAULT FALSE) — *flag que identifica exclusivamente colaboradores oficiais do repositório com acesso ADMIN total (V9)*
+- `github_user_id` (BIGINT, UNIQUE, NULLABLE, FK -> `repository_collaborators.github_user_id`) — *ID numérico imutável do colaborador no GitHub (V9)*
+- `github_username` (VARCHAR(39), UNIQUE, NULLABLE) — *login do colaborador no GitHub (V9)*
 - `xp_total` (BIGINT, NOT NULL, DEFAULT 0, CHECK >= 0) — *pontuação acumulada de gamificação (V4)*
 - `email_verified_at` (TIMESTAMPTZ, NULLABLE) — *timestamp de verificação do e-mail (V4)*
 - `is_active` (BOOLEAN, DEFAULT true)
@@ -60,6 +63,9 @@ Armazena exclusivamente o hash SHA-256 dos refresh tokens emitidos para suporte 
 ### Entidades de Empresas Parceiras e Oportunidades (V8 — Spec 07)
 - `partner_companies` — Perfil de empresas parceiras com CNPJ cifrado em AES-256-GCM (`cnpj_encrypted`), índice cego HMAC-SHA256 (`cnpj_hash`), e-mail corporativo cifrado, logo, descrições, ramo, redes sociais e status de moderação (`PENDING_REVIEW`, `APPROVED`, `SUSPENDED`).
 - `partner_opportunities` — Oportunidades promovidas por empresas parceiras nos tipos `COURSE` (`curso`), `EVENT` (`evento`) e `JOB` (`vaga_trabalho`).
+
+### Allowlist de Colaboradores Oficiais do Repositório (V9)
+- `repository_collaborators` — Allowlist estrita no banco com os 4 colaboradores ativos do repositório `Gabriel-V-Mendes/CHAMA_beckend` (`github_user_id` PK, `github_username` UNIQUE, `display_name`, `github_permission`, flags `is_repo_collaborator = TRUE`, `is_platform_admin = TRUE`, `is_active`, e vínculo opcional `user_id` FK -> `users.id`). A constraint `chk_users_repo_collaborator_integrity` + FK `fk_users_repository_collaborator` em `users` impede no nível do banco que qualquer usuário fora dessa allowlist receba a flag `is_repo_collaborator = TRUE`.
 
 ### Entidades Futuras Planejadas
 - `schools` — Escolas públicas e instituições comunitárias parceiras.

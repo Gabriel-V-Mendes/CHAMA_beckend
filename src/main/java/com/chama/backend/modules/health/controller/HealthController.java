@@ -3,7 +3,6 @@ package com.chama.backend.modules.health.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.sql.Connection;
-import java.sql.SQLException;
 import java.time.Instant;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
@@ -49,9 +48,11 @@ public class HealthController {
 			if (connection.isValid(2)) {
 				return ResponseEntity.ok(new ReadinessResponse("UP", "UP", Instant.now().toString()));
 			}
-		} catch (SQLException ex) {
-			// Registra apenas a classe da exceção sem vazar credenciais ou URL JDBC.
-			log.warn("Readiness check falhou ao validar conexão JDBC [exception={}]", ex.getClass().getSimpleName());
+		} catch (Exception ex) {
+			// Registra apenas a classe da exceção sem vazar credenciais ou URL JDBC (inclusive falhas runtime do pool).
+			log.warn(
+					"Readiness check falhou ao validar conexão JDBC [exception={}]",
+					ex.getClass().getSimpleName());
 		}
 		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
 				.body(new ReadinessResponse("DOWN", "DOWN", Instant.now().toString()));
@@ -61,7 +62,7 @@ public class HealthController {
 	@GetMapping("/api/health")
 	@Operation(
 			summary = "Consultar health legado",
-			description = "Endpoint legado mantido por retrocompatibilidade com verificações iniciais.")
+			description = "Endpoint legado mantido por compatibilidade com verificações iniciais.")
 	public ResponseEntity<LegacyHealthResponse> legacyHealth() {
 		return ResponseEntity.ok(
 				new LegacyHealthResponse("UP", "chama-backend", Instant.now().toString()));

@@ -36,21 +36,21 @@ Modular monolith organized by domain under `src/main/java/com/chama/backend/`:
 
 ```
 core/                      # Cross-cutting infra — not domain-specific
-├── config/                # Typed @ConfigurationProperties (AppSecurityProperties), OpenApiConfig, WebEnumConverterConfig
-├── dto/                   # Shared pagination DTOs (PageResponse, PaginationParams)
-├── exception/             # AppException (domain), DatabaseConstraintUtils, GlobalExceptionHandler (RFC 7807 envelope)
+├── config/                # Typed @ConfigurationProperties (AppSecurityProperties), OpenApiConfig & WebEnumConverterConfig
+├── dto/                   # PageResponse, PaginationParams
+├── exception/             # AppException (domain), DatabaseConstraintUtils, GlobalExceptionHandler
 ├── security/              # RequestIdFilter, AuthRateLimitFilter, JwtTokenService, JwtSubjectExtractor, SensitiveDataCryptoService, SecurityConfig
-└── validation/            # Custom Bean Validation (@MaxUtf8Bytes, @SafeHttpUrl, @ValidCnpj)
-modules/<domain>/          # auth, user, event, company, quiz, contact, content, health
+└── validation/            # @MaxUtf8Bytes, @SafeHttpUrl, @ValidCnpj
+modules/<domain>/          # auth, company, contact, content, event, health, quiz, user
 ├── controller/            # HTTP layer, input validation
 ├── dto/                   # Immutable `record`s for request/response
-├── mapper/                # Optional domain mappers (e.g. EventMapper)
+├── mapper/                # Optional entity/DTO mappers (e.g. EventMapper)
 ├── service/               # Business rules, transactions
 ├── repository/            # Spring Data JPA interfaces
 └── model/                 # JPA entities, domain enums
 ```
 
-New domains follow this same modular shape. Check `docs/specs/` before adding
+New domains (e.g. `opportunities`) follow this same five-folder shape. Check `docs/specs/` before adding
 routes or tables — those specs are the source of truth and code should not silently diverge from them.
 
 **Auth/security model** (`core/security/`, `modules/auth/`):
@@ -58,7 +58,7 @@ routes or tables — those specs are the source of truth and code should not sil
   SHA-256 hashes in `refresh_tokens`, rotated on each use, with reuse detection.
 - `JwtTokenService` issues/decodes tokens; `SecurityConfig` wires the stateless filter chain, CORS,
   OWASP security headers, JSON 401/403 handlers, and maps the `role` claim to `ROLE_*`.
-- `AuthRateLimitFilter` throttles public/flood-prone `POST` routes (`/api/v1/users`, `/api/v1/auth/*`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/quizzes/*/attempts`, `/api/v1/events/*/registrations`) per IP per 60s window (`429` on breach).
+- `AuthRateLimitFilter` throttles an explicit allowlist of sensitive POST endpoints (`/api/v1/auth/*`, `/api/v1/users`, `/api/v1/contact-messages`, `/api/v1/partner-companies/register`, `/api/v1/admin/collaborators/activate`, `/api/v1/quizzes/*/attempts`, `/api/v1/events/*/registrations`) per IP per 60s window (`429` with dynamic `Retry-After` on breach).
 - `RequestIdFilter` (highest precedence) sanitizes/generates `X-Request-Id`, puts it in MDC for log
   correlation, and echoes it in the response header and in every error envelope.
 - Login uses a dummy hash comparison on the "user not found" path to resist timing attacks.
@@ -67,7 +67,7 @@ routes or tables — those specs are the source of truth and code should not sil
 
 **Error handling**: all errors funnel through `GlobalExceptionHandler` into one envelope shape
 (`error.code`, `message`, `details[]`, `request_id`) — never leak stack traces or raw DB messages.
-`AppException` has factory methods (`conflict`, `unauthorized`, `unprocessable`, `notFound`,
+`AppException` has factory methods (`conflict`, `unauthorized`, `forbidden`, `unprocessable`, `notFound`,
 `tooManyRequests`) for raising domain errors from services.
 
 **API conventions** (full contract: `docs/specs/02-contrato-api.md`):
@@ -99,7 +99,8 @@ must stay compatible with both.
 - **LGPD / minors**: collect only what's strictly necessary; never log PII (CPF, email, phone, birth
   date) or `Authorization`/cookies/tokens, even in error paths. Record acceptance of terms (`version` +
   timestamp) rather than inferring it.
-- **Secrets**: only via environment variables (see `.env.example`). Never commit real secrets. `JWT_SECRET`, `DATA_ENCRYPTION_KEY`, and `DATA_HASH_PEPPER` must each be ≥32 useful bytes/256 bits and distinct from one another; BCrypt cost ≥12.
+- **Secrets**: only via environment variables (see `.env.example`). Never commit real secrets. JWT
+  signing key must be ≥32 chars/256 bits; BCrypt cost ≥12.
 - **No destructive DB operations** (`DROP`, `TRUNCATE`, unscoped `DELETE`) without explicit confirmation.
 - Constructor-based dependency injection only (no field `@Autowired`).
 - DTOs are Java `record`s with Jakarta Bean Validation at the boundary.
@@ -117,5 +118,5 @@ must stay compatible with both.
 - `docs/specs/04-seguranca-lgpd.md` — AppSec/LGPD requirements
 - `docs/specs/05-padroes-codigo.md` — code/git/test conventions
 - `docs/specs/06-modelo-dados-eventos.md` — events & registrations data model
-- `docs/specs/07-empresas-parceiras-e-oportunidades.md` — partner companies, opportunities & encryption at rest
+- `docs/specs/07-empresas-parceiras-e-oportunidades.md` — partner companies, opportunities & AES-256-GCM/HMAC-SHA256 hardening
 - `docs/03-mapa-do-codigo.md` — per-file breakdown of the entire codebase

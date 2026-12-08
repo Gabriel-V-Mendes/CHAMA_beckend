@@ -172,7 +172,7 @@ public class EventController {
 
 	/** Inscreve estudante (ou ADMIN com acesso total à plataforma) em um evento publicado. */
 	@PostMapping("/{eventId}/registrations")
-	@PreAuthorize("hasRole('STUDENT')")
+	@PreAuthorize("hasAnyRole('STUDENT', 'ADMIN')")
 	@Operation(
 			summary = "Inscrever-se em evento",
 			description =

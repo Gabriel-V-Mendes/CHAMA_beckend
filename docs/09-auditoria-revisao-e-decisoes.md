@@ -13,8 +13,8 @@ flowchart TD
     C --> D["Spring Security 7<br/>(JWT HS256 + validação de iss + RBAC + Headers OWASP)"]
     D --> E["Validação na Borda (DTOs record)<br/>(@MaxUtf8Bytes, @SafeHttpUrl, 27 UFs IBGE, fail-on-unknown)"]
     E --> F["Camada de Serviço (@Transactional)<br/>(Validação de papel no banco, locks FOR UPDATE, fuso America/Sao_Paulo)"]
-    F --> G["PostgreSQL 17/18 + Flyway V1–V5<br/>(Constraints CHECK, índices otimizados, roles de menor privilégio)"]
-    G -.-> H["MCP Read-Only (chama_mcp_readonly)<br/>(default_transaction_read_only + Column-Level Security + .env.mcp chmod 600)"]
+    F --> G["PostgreSQL 17/18 + Flyway V1–V9<br/>(Constraints CHECK, índices otimizados, roles de menor privilégio)"]
+    G -.-> H["MCP Read-Only (chama_mcp_readonly)<br/>(default_transaction_read_only + Column-Level Security V1–V9 + .env.mcp chmod 600)"]
 ```
 
 ---
@@ -76,11 +76,24 @@ A auditoria cobriu **100% das classes Java (`core`, `auth`, `user`, `event`, `he
 
 ---
 
-## 4. Pontos Arquiteturais Registrados para Próximas Sprints (Backlog Técnico)
+## 4. Segunda Auditoria Completa (V6–V9) — Correções de Segurança, LGPD, Infraestrutura e Documentação
 
-Durante a auditoria identificamos 3 evoluções estratégicas que exigem alinhamento de produto antes de mudar contratos da API:
-1. **Unificação LGPD entre `POST /api/v1/users` e `POST /api/v1/auth/register`:** hoje `POST /api/v1/users` atende ao contrato enxuto da Tarefa 1 (`204 No Content`). Recomenda-se para a próxima sprint:
-   - Fluxo de verificação de e-mail (`email_verified_at`) e aprovação administrativa para contas `partner` antes de publicar eventos públicos voltados a menores.
-   - Registro explícito de aceite de termos e verificação de idade/consentimento de responsável também nesse fluxo.
-2. **Direitos do Titular (LGPD Art. 18):** a exclusão/anonimização definitiva de conta já foi implementada nas entregas seguintes em `DELETE /api/v1/users/me` e `DELETE /api/v1/partner-companies/me` (mantendo a exportação de dados pessoais `GET /api/v1/users/me/export` para sprint futura).
-3. **Escalabilidade sob Alta Carga:** mover `passwordEncoder.encode()/matches()` para fora das transações `@Transactional` (evitando segurar conexão do HikariCP durante ~300 ms de BCrypt) e migrar o rate limiter para Redis/Bucket4j quando a API escalar para múltiplas réplicas.
+Na auditoria completa pós-expansão (`company`, `contact`, `content`, `quiz` e `V9`), foram aplicadas as seguintes correções adicionais:
+
+| Prioridade | Correção Aplicada | Arquivos Principais |
+| :--- | :--- | :--- |
+| **CRÍTICA** | `POST /api/v1/users` restrito exclusivamente a `ADMIN` (elimina bypass do Art. 14 da LGPD e auto-cadastro `PARTNER` sem moderação). | `SecurityConfig`, `UserController`, `UserService` |
+| **CRÍTICA** | `@SafeHttpUrl` corrigido contra falso positivo em domínios `fc*`/`fd*` e bypass SSRF via IPv4-mapped IPv6 (`::ffff:127.0.0.1`), CGNAT e notações IPv4 ofuscadas. | `SafeHttpUrlValidator` |
+| **ALTA** | Moderação corporativa unificada em `EventService.publishEvent()` (`403 COMPANY_NOT_APPROVED` para empresas `PENDING_REVIEW`/`SUSPENDED`) + cancelamento em lote de inscrições confirmadas ao cancelar evento. | `EventService`, `EventRegistrationRepository` |
+| **ALTA** | Anonimização LGPD Art. 18 completa: `StudentProfile.anonymize()` agora anonimiza `birth_date` (data sentinela) e `guardian_consent_at`; `User.anonymizeAndDeactivate()` inutiliza `password_hash`; `DELETE /users/me` anonimiza `PartnerCompany` e arquiva oportunidades quando aplicável. | `StudentProfile`, `User`, `UserProfileService` |
+| **ALTA** | `DatabaseConstraintUtils` exige correspondência com `expectedConstraintName` mesmo em `SQLState 23505`; `QuizService.submitAttempt()` usa lock pessimista `findActiveByIdForUpdate` (elimina TOCTOU anti-XP-farming); `EventRegistrationService.canManage()` exige `UserRole.PARTNER` para organizador. | `DatabaseConstraintUtils`, `QuizService`, `UserRepository`, `EventRegistrationService` |
+| **ALTA** | `scripts/setup-postgres-security.sh` atualizado para V1–V9 removendo PII (`email`, `full_name`, `bio`) do MCP, eliminando senhas em CLI (`psql -v`), devolvendo `chown` do `.env.mcp`; `docker-compose.yml` separa superuser de `chama_app` (`NOSUPERUSER`) e adiciona `read_only`. | `scripts/setup-postgres-security.sh`, `scripts/postgres-init-app-role.sh`, `docker-compose.yml`, `application.properties` |
+| **MÉDIA** | Exportação portátil LGPD (`GET /api/v1/users/me/export`), rotina agendada de expurgo de `refresh_tokens`, validação de `terms_version` vigente, correção de duplo `INNER JOIN` e `expiresAt` em `PartnerOpportunityService`, escape de wildcards `LIKE`, comentários PT-BR em 100% dos arquivos e sincronização da documentação/diagramas/rollbacks. | `UserProfileService`, `RefreshTokenCleanupJob`, `PartnerOpportunityService`, `PartnerCompanyService`, `docs/*` |
+
+---
+
+## 5. Backlog Técnico de Próxima Fase
+
+1. **Rotação Progressiva de Chaves Criptográficas:** evoluir `SensitiveDataCryptoService` e `JwtDecoder` para suportar múltiplas versões de chave (`v1`/`v2` e `kid`) com re-cifragem sem downtime.
+2. **Escalabilidade sob Alta Carga:** mover `passwordEncoder.encode()/matches()` para fora de `@Transactional` e migrar `AuthRateLimitFilter` para Redis/Bucket4j em deploy multi-réplica.
+3. **Verificação de E-mail e Retenção de `contact_messages`:** implementar envio transacional para `email_verified_at` e política automática de expurgo de mensagens de contato arquivadas.
