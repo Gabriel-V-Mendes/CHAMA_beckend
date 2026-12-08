@@ -30,6 +30,7 @@ Antes de criar novos endpoints, alterar contratos JSON ou mexer no banco de dado
 4. [Spec 04 — Segurança e LGPD](./specs/04-seguranca-lgpd.md)
 5. [Spec 05 — Padrões de Código, Git e Testes](./specs/05-padroes-codigo.md)
 6. [Spec 06 — Modelo de Dados: Eventos](./specs/06-modelo-dados-eventos.md)
+7. [Spec 07 — Empresas Parceiras, Oportunidades e Hardening de Dados](./specs/07-empresas-parceiras-e-oportunidades.md)
 
 ---
 

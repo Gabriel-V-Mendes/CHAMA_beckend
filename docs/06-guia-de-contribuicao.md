@@ -45,8 +45,8 @@ Nunca desenvolva nem faça push direto na branch `main` durante features do dia 
 
 ## 2. Coordenação Entre Colaboradores (Evitando Conflitos)
 
-- **Migrações Flyway (`V2__`, `V3__`, ...):**
-  - Se dois colaboradores criarem `V2__...sql` em branches paralelas, o segundo PR a entrar na `main` quebrará o Flyway.
+- **Migrações Flyway (`V1`–`V8`, próxima `V9__`):**
+  - Se dois colaboradores criarem a mesma numeração `V{N}__...sql` em branches paralelas, o segundo PR a entrar na `main` quebrará o Flyway.
   - **Regra:** antes do merge, faça `git fetch origin && git rebase origin/main` e renomeie sua migração para o próximo número sequencial disponível caso outra já tenha entrado na `main`.
 - **Escopo enxuto por PR:**
   - Prefira PRs pequenos focados em 1 módulo/feature. Evite refatorar arquivos de outros módulos fora da sua tarefa sem alinhar com o time.
@@ -68,7 +68,7 @@ Nunca desenvolva nem faça push direto na branch `main` durante features do dia 
 
 ## 4. Checklist Antes de Abrir o Pull Request (DoD)
 
-- [ ] `./mvnw clean test` passa 100% sem falhas, skips ou warnings novos de compilação
+- [ ] `./mvnw clean verify -B` (e `./scripts/devsecops-check.sh`) passa 100% sem falhas, skips ou warnings novos de compilação
 - [ ] Nenhum arquivo `.env` ou segredo está no `git status`
 - [ ] Logs revisados para garantir ausência de dados pessoais (LGPD)
 - [ ] Migrações Flyway possuem script de rollback correspondente em `docs/db/rollback/`

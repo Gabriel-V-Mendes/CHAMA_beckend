@@ -10,6 +10,8 @@ Antes de propor mudanças estruturais, criar endpoints ou alterar o banco de dad
 - `docs/specs/03-modelo-dados.md` — Entidades, relacionamentos e regras de banco.
 - `docs/specs/04-seguranca-lgpd.md` — Requisitos de AppSec e conformidade LGPD.
 - `docs/specs/05-padroes-codigo.md` — Estilo de código, commits, testes e Git.
+- `docs/specs/06-modelo-dados-eventos.md` — Modelo de dados e regras de eventos e inscrições.
+- `docs/specs/07-empresas-parceiras-e-oportunidades.md` — Empresas parceiras, oportunidades e criptografia em repouso.
 
 Se o código atual divergir de uma spec, aponte a divergência antes de implementar.
 

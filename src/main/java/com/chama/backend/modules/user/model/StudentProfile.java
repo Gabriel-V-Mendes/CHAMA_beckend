@@ -81,6 +81,22 @@ public class StudentProfile {
 		this.updatedAt = Instant.now();
 	}
 
+	/** Atualiza campos de perfil editáveis pelo estudante. */
+	public void updateProfile(String fullName, String city, String neighborhood) {
+		this.fullName = fullName;
+		if (city != null) {
+			this.city = city;
+		}
+		this.neighborhood = neighborhood;
+	}
+
+	/** Anonimiza dados pessoais do estudante na exclusão definitiva de conta (LGPD Art. 18). */
+	public void anonymize() {
+		this.fullName = "Usuário anonimizado";
+		this.neighborhood = null;
+		this.city = "Anonimizado";
+	}
+
 	public UUID getId() {
 		return id;
 	}

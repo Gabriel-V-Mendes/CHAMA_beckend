@@ -11,8 +11,10 @@ import java.util.Locale;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.slf4j.MDC;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -35,6 +37,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -54,8 +58,50 @@ public class SecurityConfig {
 		this.jsonMapper = jsonMapper;
 	}
 
+	/**
+	 * Cadeia dedicada para OpenAPI / Swagger UI, registrada apenas quando springdoc.api-docs.enabled=true
+	 * (perfil dev). Em produção o bean não é criado, mantendo a superfície fechada (fail-closed).
+	 */
+	@Bean
+	@Order(1)
+	@ConditionalOnProperty(name = "springdoc.api-docs.enabled", havingValue = "true")
+	public SecurityFilterChain openApiSecurityFilterChain(HttpSecurity http) {
+		return http.securityMatcher(
+						"/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")
+				.csrf(AbstractHttpConfigurer::disable)
+				.httpBasic(AbstractHttpConfigurer::disable)
+				.formLogin(AbstractHttpConfigurer::disable)
+				.sessionManagement(
+						session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+				.headers(
+						headers ->
+								headers
+										.contentTypeOptions(options -> {})
+										.frameOptions(FrameOptionsConfig::deny)
+										.referrerPolicy(ref -> ref.policy(ReferrerPolicy.NO_REFERRER))
+										.contentSecurityPolicy(
+												csp ->
+														csp.policyDirectives(
+																"default-src 'self'; script-src 'self' 'unsafe-inline'; "
+																		+ "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+																		+ "frame-ancestors 'none'")))
+				.authorizeHttpRequests(
+						auth ->
+								auth.requestMatchers(
+												HttpMethod.GET,
+												"/v3/api-docs",
+												"/v3/api-docs/**",
+												"/swagger-ui.html",
+												"/swagger-ui/**")
+										.permitAll()
+										.anyRequest()
+										.denyAll())
+				.build();
+	}
+
 	/** Cadeia principal de filtros HTTP stateless, CORS, headers OWASP e regras de autorização. */
 	@Bean
+	@Order(2)
 	public SecurityFilterChain securityFilterChain(HttpSecurity http) {
 		AuthRateLimitFilter rateLimitFilter =
 				new AuthRateLimitFilter(properties.authRateLimitPerMinute(), jsonMapper);
@@ -81,6 +127,10 @@ public class SecurityConfig {
 										.frameOptions(FrameOptionsConfig::deny)
 										.httpStrictTransportSecurity(
 												hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31536000))
+										.referrerPolicy(ref -> ref.policy(ReferrerPolicy.NO_REFERRER))
+										.addHeaderWriter(
+												new StaticHeadersWriter(
+														"Permissions-Policy", "geolocation=(), microphone=(), camera=()"))
 										.contentSecurityPolicy(
 												csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'")))
 				.authorizeHttpRequests(
@@ -91,14 +141,39 @@ public class SecurityConfig {
 												"/api/v1/auth/register",
 												"/api/v1/auth/login",
 												"/api/v1/auth/refresh",
-												"/api/v1/auth/logout")
+												"/api/v1/auth/logout",
+												"/api/v1/contact-messages",
+												"/api/v1/quizzes/*/attempts",
+												"/api/v1/partner-companies/register")
 										.permitAll()
+										.requestMatchers(
+												HttpMethod.GET,
+												"/api/v1/events/managed",
+												"/api/v1/partner-companies/me",
+												"/api/v1/partner-companies/admin",
+												"/api/v1/opportunities/managed")
+										.authenticated()
 										.requestMatchers(
 												HttpMethod.GET,
 												"/health/live",
 												"/health/ready",
 												"/api/health",
-												"/actuator/health")
+												"/actuator/health",
+												"/api/v1/events",
+												"/api/v1/events/*",
+												"/api/v1/quizzes",
+												"/api/v1/quizzes/*",
+												"/api/v1/stories",
+												"/api/v1/partners",
+												"/api/v1/impact-metrics",
+												"/api/v1/support-resources",
+												"/api/v1/faqs",
+												"/api/v1/legal-documents/current",
+												"/api/v1/partner-companies",
+												"/api/v1/partner-companies/*",
+												"/api/v1/partner-companies/*/opportunities",
+												"/api/v1/opportunities",
+												"/api/v1/opportunities/*")
 										.permitAll()
 										.anyRequest()
 										.authenticated())

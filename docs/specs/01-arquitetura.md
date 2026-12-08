@@ -7,23 +7,27 @@ O **CHAMA** é uma iniciativa social e educacional voltada a conectar jovens de 
 - **Linguagem / Runtime:** Java 25
 - **Framework:** Spring Boot 4.2.0 (`webmvc`, `validation`, `actuator`, `data-jpa`, `security`, `oauth2-resource-server`)
 - **Banco de Dados:** PostgreSQL 16+ / 18
-- **ORM / Migrações:** Spring Data JPA (Hibernate) + Flyway
-- **Segurança:** Spring Security 7 (JWT HS256 via OAuth2 Resource Server + BCrypt custo >= 12)
+- **ORM / Migrações:** Spring Data JPA (Hibernate) + Flyway (`V1`–`V8`)
+- **Documentação API:** SpringDoc OpenAPI 3 (`springdoc-openapi-starter-webmvc-ui` 3.2.1 + `OpenApiConfig`)
+- **Segurança:** Spring Security 7 (JWT HS256 via OAuth2 Resource Server, BCrypt custo >= 12, AES-256-GCM + HMAC-SHA256 em repouso)
 - **Build:** Apache Maven (`./mvnw`)
-- **Observabilidade:** Logs estruturados com correlação `request_id`, Healthchecks (`/health/live`, `/health/ready`, `/actuator/health`)
+- **Observabilidade:** Logs estruturados com correlação `request_id`, Healthchecks (`/health/live`, `/health/ready`, `/actuator/health`, `/api/health`)
 
 ## 3. Estrutura de Camadas (Monolito Modular)
 ```text
 src/main/java/com/chama/backend/
 ├── ChamaBackendApplication.java
-├── core/                  # Infraestrutura transversal (config, security, exception)
-│   ├── config/            # Properties tipadas e beans de configuração
-│   ├── exception/         # Exceções de domínio e GlobalExceptionHandler (RFC 7807)
-│   └── security/          # Filtros (RequestId, RateLimit), JWT e SecurityConfig
-└── modules/               # Módulos por domínio (auth, user, health, ...)
+├── core/                  # Infraestrutura transversal (config, dto, security, validation, exception)
+│   ├── config/            # Properties tipadas (AppSecurityProperties), OpenApiConfig, WebEnumConverterConfig
+│   ├── dto/               # Paginação padrão (PageResponse, PaginationParams)
+│   ├── exception/         # Exceções de domínio, DatabaseConstraintUtils e GlobalExceptionHandler (RFC 7807)
+│   ├── security/          # Filtros (RequestId, RateLimit), JWT, SensitiveDataCryptoService e SecurityConfig
+│   └── validation/        # Anotações customizadas (@MaxUtf8Bytes, @SafeHttpUrl, @ValidCnpj)
+└── modules/               # Módulos por domínio (auth, user, event, company, quiz, contact, content, health)
     └── <dominio>/
         ├── controller/    # Camada HTTP REST e validação de entrada
         ├── dto/           # Records imutáveis de request/response
+        ├── mapper/        # Mapeamento isolado DTO <-> entidade (opcional, ex.: event)
         ├── service/       # Regras de negócio e transações
         ├── repository/    # Interfaces Spring Data JPA
         └── model/         # Entidades JPA e enums de domínio

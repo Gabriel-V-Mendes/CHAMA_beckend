@@ -27,6 +27,7 @@ erDiagram
         varchar state_uf
         varchar address
         varchar online_url
+        varchar cover_image_url
         timestamptz starts_at
         timestamptz ends_at
         timestamptz registration_closes_at

@@ -22,6 +22,7 @@ classDiagram
         -String stateUf
         -String address
         -String onlineUrl
+        -String coverImageUrl
         -Instant startsAt
         -Instant endsAt
         -Instant registrationClosesAt
@@ -41,6 +42,7 @@ classDiagram
 
     class EventCategory {
         <<enumeration>>
+        IDEATHON
         WORKSHOP
         PALESTRA
         HACKATHON

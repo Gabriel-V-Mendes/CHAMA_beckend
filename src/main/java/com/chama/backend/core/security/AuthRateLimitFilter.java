@@ -40,7 +40,13 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 					"/api/v1/auth/register",
 					"/api/v1/auth/login",
 					"/api/v1/auth/refresh",
-					"/api/v1/auth/logout");
+					"/api/v1/auth/logout",
+					"/api/v1/contact-messages",
+					"/api/v1/partner-companies/register");
+
+	private static final String QUIZ_ATTEMPTS_BUCKET = "/api/v1/quizzes/*/attempts";
+	private static final String QUIZ_PATH_PREFIX = "/api/v1/quizzes/";
+	private static final String QUIZ_ATTEMPTS_SUFFIX = "/attempts";
 
 	/*
 	 * Sugestão de revisão (@akaMaverick, PR #3):
@@ -122,13 +128,22 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 		filterChain.doFilter(request, response);
 	}
 
-	/** Normaliza a rota para um bucket fixo, evitando explosão de cardinalidade com UUIDs aleatórios. */
+	/** Normaliza a rota para um bucket fixo, evitando explosão de cardinalidade com slugs/UUIDs aleatórios. */
 	private String resolveRateLimitBucket(String path) {
 		if (path == null) {
 			return null;
 		}
 		if (PROTECTED_POST_PATHS.contains(path)) {
 			return path;
+		}
+		if (path.startsWith(QUIZ_PATH_PREFIX)
+				&& path.endsWith(QUIZ_ATTEMPTS_SUFFIX)
+				&& path.length() > QUIZ_PATH_PREFIX.length() + QUIZ_ATTEMPTS_SUFFIX.length()) {
+			String slug =
+					path.substring(QUIZ_PATH_PREFIX.length(), path.length() - QUIZ_ATTEMPTS_SUFFIX.length());
+			if (!slug.contains("/")) {
+				return QUIZ_ATTEMPTS_BUCKET;
+			}
 		}
 		if (path.startsWith(EVENT_PATH_PREFIX)
 				&& path.endsWith(EVENT_REGISTRATIONS_SUFFIX)

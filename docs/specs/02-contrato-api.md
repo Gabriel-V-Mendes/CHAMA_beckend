@@ -25,6 +25,11 @@
   - Response: vazio (`204 No Content`).
   - Erros de negócio: `422 INVALID_USER_ROLE` (tentativa de criar `admin`), `409 EMAIL_ALREADY_EXISTS`, `422 VALIDATION_ERROR` (inclui UF inválida ou senha > 72 bytes UTF-8), `400 MALFORMED_REQUEST` (campos desconhecidos / Mass Assignment), `429 RATE_LIMIT_EXCEEDED`.
   - *Nota de evolução (LGPD / governança):* `POST /api/v1/users` atende ao contrato enxuto da Tarefa 1 (`204 No Content`); em próximas sprints, evoluir verificação de e-mail (`email_verified_at`), aprovação administrativa para `partner` antes da publicação de eventos públicos e exigência unificada de aceite de termos/consentimento de menores (LGPD Art. 14).
+- `GET /api/v1/users/me` (`200 OK`, autenticado) — Retorna perfil completo seguro do titular para a página `/usuario` (`id`, `full_name`, `email`, `bio`, `city`, `state_uf`, `neighborhood`, `avatar_url`, `role`, `xp_total`, `email_verified_at`, `created_at`).
+- `PATCH /api/v1/users/me` (`200 OK`, autenticado) — Atualiza dados editáveis do próprio perfil (`full_name`, `bio?`, `city?`, `state_uf?`, `neighborhood?`, `avatar_url?` validado por `@SafeHttpUrl`). Rejeita campos privilegiados (`role`, `xp_total`, `is_active`) com `400 MALFORMED_REQUEST`.
+- `DELETE /api/v1/users/me` (`204 No Content`, autenticado) — Exclusão/anonimização definitiva da conta do titular (LGPD Art. 18), revogando todos os refresh tokens ativos.
+- `GET /api/v1/users/me/registrations` (`200 OK`, autenticado, paginado) — Lista inscrições em eventos do usuário autenticado ("Meus eventos" em `/usuario`).
+- `GET /api/v1/users/me/quiz-attempts` (`200 OK`, autenticado, paginado) — Histórico de tentativas de quizzes do usuário autenticado (`/usuario`).
 
 ### Endpoints de Autenticação (`/api/v1/auth`)
 - `POST /api/v1/auth/register` (`201 Created`) — Cadastro de novo estudante + criação do perfil inicial e emissão de tokens.
@@ -43,6 +48,9 @@
 - `GET /api/v1/auth/me` (`200 OK`, autenticado) — Retorna resumo do usuário logado (`UserSummaryResponse`). Erros: `401 UNAUTHORIZED` / `401 INVALID_TOKEN`.
 
 ### Endpoints de Eventos (`/api/v1/events`, Spec 06)
+- `GET /api/v1/events` (`200 OK`, público, paginado) — Lista eventos publicados (`status = published`, `deleted_at IS NULL`) para a página `/eventos`, com filtros opcionais: `category`, `modality`, `state_uf`, `city`, `starts_from`, `starts_to`, `page`, `page_size`. Inclui `confirmed_registrations`, `spots_available` e `is_registration_open`.
+- `GET /api/v1/events/managed` (`200 OK`, autenticado — `PARTNER` ou `ADMIN`, paginado) — Lista rascunhos e publicados do organizador (ou todos, se `ADMIN`) para a página `/painel`.
+- `GET /api/v1/events/{event_id}` (`200 OK`, público para `published`; rascunho/cancelado visível apenas ao dono `PARTNER` ou `ADMIN`, caso contrário `404 EVENT_NOT_FOUND` — BOLA/IDOR).
 - `POST /api/v1/events` (`201 Created`, autenticado — `PARTNER` ou `ADMIN`) — Cria um novo evento com
   status inicial `draft`.
   - Request: `{ "title", "description", "category", "modality", "city?", "state_uf?", "address?",
@@ -54,12 +62,14 @@
     "capacity", "status", "created_at" }`
   - Erros de negócio: `422 EVENT_LOCATION_REQUIRED`, `422 EVENT_ONLINE_URL_REQUIRED`,
     `422 EVENT_INVALID_DATE_RANGE`, `403 FORBIDDEN` (papel sem permissão de organizar eventos).
+- `PATCH /api/v1/events/{event_id}` (`200 OK`, autenticado — `PARTNER` dono ou `ADMIN`) — Atualiza dados de um evento ainda em `draft` (inclui `cover_image_url?`). Erros: `404 EVENT_NOT_FOUND`, `422 EVENT_NOT_EDITABLE`.
 - `POST /api/v1/events/{event_id}/publish` (`200 OK`, autenticado — `PARTNER` dono do evento ou
   `ADMIN`) — Muda o status de `draft` para `published`, abrindo o evento para inscrições. Sem corpo.
   - Response: mesmo formato de `POST /api/v1/events`, com `"status": "published"`.
   - Erros de negócio: `404 EVENT_NOT_FOUND` (inexistente, removido ou de outro organizador — BOLA/IDOR,
     sem revelar que o rascunho existe), `422 EVENT_INVALID_STATUS_TRANSITION` (evento não está em
     `draft`), `422 EVENT_ALREADY_STARTED` (`starts_at` já passou), `400 INVALID_PARAMETER` (`event_id` não é UUID), `403 FORBIDDEN` (papel diferente de `partner`/`admin` no banco).
+- `POST /api/v1/events/{event_id}/cancel` (`200 OK`, autenticado — `PARTNER` dono ou `ADMIN`) — Cancela um evento em `draft` ou `published`. Erros: `404 EVENT_NOT_FOUND`, `422 EVENT_INVALID_STATUS_TRANSITION`.
 - `POST /api/v1/events/{event_id}/registrations` (`201 Created`, autenticado — `STUDENT`, com rate limit por IP) — Inscreve o
   usuário autenticado no evento. Sem corpo: o `user_id` vem sempre do token (nunca do payload).
   - Response: `{ "id", "event_id", "status", "registered_at" }` — `status` sempre `confirmed`.
@@ -80,6 +90,29 @@
     sem ser organizador/admin — BOLA/IDOR, sem revelar a existência), `409 REGISTRATION_ALREADY_CANCELLED`,
     `422 REGISTRATION_CANCELLATION_CLOSED` (evento já começou ou está `cancelled`/`completed`),
     `400 INVALID_PARAMETER` (id não é UUID).
+
+### Endpoints de Contato (`/api/v1/contact-messages`, página `/contato`)
+- `POST /api/v1/contact-messages` (`201 Created`, público com rate limit por IP) — Registra mensagem de contato.
+  - Request: `{ "full_name", "contact", "subject": "duvida|escola|mentoria|parceria", "message", "privacy_accepted": true }`
+  - Response: `{ "id", "subject", "status": "new", "created_at" }` (sem ecoar PII).
+- `GET /api/v1/contact-messages` (`200 OK`, autenticado — `ADMIN`, paginado) — Lista mensagens com filtros opcionais `?status=` e `?subject=`.
+- `PATCH /api/v1/contact-messages/{message_id}/status` (`200 OK`, autenticado — `ADMIN`) — Atualiza status de triagem (`new`, `in_review`, `resolved`, `archived`).
+
+### Endpoints de Quizzes (`/api/v1/quizzes`, página `/quizzes`)
+- `GET /api/v1/quizzes` (`200 OK`, público, paginado) — Lista quizzes publicados com contagem de perguntas.
+- `GET /api/v1/quizzes/{slug}` (`200 OK`, público) — Retorna perguntas e alternativas sem expor gabarito (`is_correct`), explicações ou códigos de trilha antes da submissão.
+- `POST /api/v1/quizzes/{slug}/attempts` (`201 Created`, público ou autenticado via JWT opcional, com rate limit por IP) — Avalia tentativa completa (`answers: [{ question_id, option_id }]`). Quando autenticado, grava histórico e concede XP uma única vez por quiz (anti-XP-farming). Sem token, funciona anonimamente conforme LGPD.
+
+### Endpoints de Conteúdo Institucional (páginas `/`, `/apoio`, `/faq`, `/privacidade`)
+- `GET /api/v1/impact-metrics` (`200 OK`, público) — Métricas de impacto da Home e indicadores reais (estudantes ativos, eventos publicados, inscrições confirmadas).
+- `GET /api/v1/stories` (`200 OK`, público, paginado) / `POST /api/v1/stories` (`201`, `ADMIN`) / `DELETE /api/v1/stories/{story_id}` (`204`, `ADMIN`) — Depoimentos da Home.
+- `GET /api/v1/partners` (`200 OK`, público, paginado) / `POST /api/v1/partners` (`201`, `ADMIN`) / `DELETE /api/v1/partners/{partner_id}` (`204`, `ADMIN`) — Parceiros institucionais.
+- `GET /api/v1/support-resources` (`200 OK`, público, paginado) / `POST /api/v1/support-resources` (`201`, `ADMIN`) / `DELETE /api/v1/support-resources/{resource_id}` (`204`, `ADMIN`) — Guias rápidos de `/apoio`.
+- `GET /api/v1/faqs` (`200 OK`, público, paginado, filtro `?category=`) / `POST /api/v1/faqs` (`201`, `ADMIN`) / `DELETE /api/v1/faqs/{faq_id}` (`204`, `ADMIN`) — Perguntas frequentes de `/faq`.
+- `GET /api/v1/legal-documents/current` (`200 OK`, público) — Versão vigente dos Termos de Compromisso e Política de Privacidade (`/privacidade` e `/termos`).
+
+### Endpoints de Empresas Parceiras e Oportunidades (Spec 07)
+- Contrato detalhado em [Spec 07 — Empresas Parceiras, Oportunidades e Hardening de Dados](./07-empresas-parceiras-e-oportunidades.md) cobrindo `/api/v1/partner-companies/**` e `/api/v1/opportunities/**`.
 
 ## 3. Paginação Padrão (Listagens)
 Query params: `?page=1&page_size=20` (máximo permitido: `page_size=100`).
@@ -128,3 +161,8 @@ Nunca retornar stack traces ou mensagens cruas de banco de dados.
 - `GET /health/live` — Verifica se o processo está de pé.
 - `GET /health/ready` — Verifica conectividade com banco de dados e dependências críticas.
 - `GET /api/health` — Endpoint legado mantido por retrocompatibilidade.
+
+## 7. Documentação Interativa (OpenAPI 3 / Swagger UI)
+- Todos os controllers REST (`AuthController`, `UserController`, `EventController`, `PartnerCompanyController`, `PartnerOpportunityController`, `QuizController`, `ContactMessageController`, `ContentController` e `HealthController`) são documentados com `@Tag`, `@Operation(summary, description)` e `@SecurityRequirement` (SpringDoc OpenAPI 3 + `OpenApiConfig`).
+- **Fail-closed em produção:** `springdoc.api-docs.enabled=false` e `springdoc.swagger-ui.enabled=false` em `application.properties` (`openApiSecurityFilterChain` com `@ConditionalOnProperty` sequer é registrada).
+- **Ambiente `dev` (`application-dev.properties`):** expõe `GET /v3/api-docs` e `GET /swagger-ui.html` (apenas `GET`, com headers de segurança e CSP isolada em `SecurityConfig.openApiSecurityFilterChain`).
