@@ -139,6 +139,29 @@ class ContactMessageIntegrationTest {
 								.content(body))
 				.andExpect(status().isUnprocessableContent())
 				.andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+		// Omitir privacy_accepted também deve retornar 422 VALIDATION_ERROR com details[]
+		String omitted =
+				"""
+				{
+				  "full_name": "Lucas Mendes",
+				  "contact": "lucas@exemplo.org",
+				  "subject": "duvida",
+				  "message": "Posso participar sem saber programar?"
+				}
+				""";
+		mockMvc
+				.perform(
+						post("/api/v1/contact-messages")
+								.with(req -> {
+									req.setRemoteAddr("198.51.100.12");
+									return req;
+								})
+								.contentType(MediaType.APPLICATION_JSON)
+								.content(omitted))
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"))
+				.andExpect(jsonPath("$.error.details").isArray());
 	}
 
 	/** Proteção anti-spam: aplica rate limit por IP em POST /api/v1/contact-messages. */

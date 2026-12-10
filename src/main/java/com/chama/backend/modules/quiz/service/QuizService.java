@@ -357,6 +357,10 @@ public class QuizService {
 
 		Map<UUID, QuizOption> selectedByQuestion = new HashMap<>();
 		for (AnswerItem item : answers) {
+			if (item == null || item.questionId() == null || item.optionId() == null) {
+				throw AppException.unprocessable(
+						"INVALID_QUIZ_ANSWERS", "Cada resposta deve informar pergunta e alternativa válidas.");
+			}
 			Map<UUID, QuizOption> questionOptions = validOptionLookup.get(item.questionId());
 			if (questionOptions == null) {
 				throw AppException.unprocessable(

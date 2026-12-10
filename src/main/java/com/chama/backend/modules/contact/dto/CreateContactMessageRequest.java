@@ -23,8 +23,9 @@ public record CreateContactMessageRequest(
 		@Size(max = 2000, message = "Mensagem deve ter no máximo 2000 caracteres")
 		String message,
 
+		@NotNull(message = "Aceite da Política de Privacidade é obrigatório")
 		@AssertTrue(message = "É obrigatório aceitar a Política de Privacidade para enviar a mensagem")
-		boolean privacyAccepted) {
+		Boolean privacyAccepted) {
 
 	public CreateContactMessageRequest {
 		fullName = fullName != null ? fullName.trim() : null;

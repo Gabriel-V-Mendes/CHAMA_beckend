@@ -37,6 +37,15 @@ class SafeHttpUrlAndConstraintUtilsTest {
 		assertThat(urlValidator.isValid("http://0177.0.0.1/octal", null)).isFalse();
 		assertThat(urlValidator.isValid("http://2130706433/decimal", null)).isFalse();
 		assertThat(urlValidator.isValid("http://localhost:8080/api", null)).isFalse();
+		assertThat(urlValidator.isValid("http://localhost./api", null)).isFalse();
+		assertThat(urlValidator.isValid("http://metadata.google.internal./computeMetadata", null))
+				.isFalse();
+		assertThat(urlValidator.isValid("http://[64:ff9b::169.254.169.254]/latest/meta-data", null))
+				.isFalse();
+		assertThat(urlValidator.isValid("http://[64:ff9b:1::1]/internal", null)).isFalse();
+		assertThat(urlValidator.isValid("http://[2002:7f00:1::1]/loopback-6to4", null)).isFalse();
+		assertThat(urlValidator.isValid("http://[2001::1]/teredo", null)).isFalse();
+		assertThat(urlValidator.isValid("http://198.18.0.1/benchmark", null)).isFalse();
 		assertThat(urlValidator.isValid("javascript:alert(1)", null)).isFalse();
 		assertThat(urlValidator.isValid("https://user:pass@exemplo.com", null)).isFalse();
 	}

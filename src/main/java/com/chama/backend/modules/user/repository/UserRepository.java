@@ -21,9 +21,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
 	long countByRoleAndIsActiveTrueAndDeletedAtIsNull(UserRole role);
 
-	Page<User> findByDeletedAtIsNullOrderByCreatedAtDesc(Pageable pageable);
+	Page<User> findByIsActiveTrueAndDeletedAtIsNullOrderByCreatedAtDesc(Pageable pageable);
 
-	Page<User> findByRoleAndDeletedAtIsNullOrderByCreatedAtDesc(UserRole role, Pageable pageable);
+	Page<User> findByRoleAndIsActiveTrueAndDeletedAtIsNullOrderByCreatedAtDesc(
+			UserRole role, Pageable pageable);
 
 	/**
 	 * Busca usuário ativo com lock pessimista (SELECT ... FOR UPDATE) para serializar operações

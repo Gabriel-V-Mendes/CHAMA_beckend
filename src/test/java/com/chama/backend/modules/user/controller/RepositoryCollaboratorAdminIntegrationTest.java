@@ -191,6 +191,20 @@ class RepositoryCollaboratorAdminIntegrationTest {
 				.andExpect(jsonPath("$[0].github_username").value("Gabriel-V-Mendes"))
 				.andExpect(jsonPath("$[0].activated").value(true));
 
+		// Conta inativa (is_active = false, deleted_at IS NULL) não deve aparecer em GET /api/v1/users
+		UUID inactiveId = UUID.randomUUID();
+		jdbcTemplate.update(
+				"""
+				INSERT INTO users (id, full_name, email, password_hash, role, is_repo_collaborator, is_active, xp_total, created_at, updated_at)
+				VALUES (?, 'Usuario Inativo', 'inativo@chama.org', 'hash', 'STUDENT', FALSE, FALSE, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+				""",
+				inactiveId);
+
+		mockMvc
+				.perform(get("/api/v1/users").header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.items.length()").value(1));
+
 		mockMvc
 				.perform(
 						get("/api/v1/users?role=admin").header("Authorization", "Bearer " + adminToken))

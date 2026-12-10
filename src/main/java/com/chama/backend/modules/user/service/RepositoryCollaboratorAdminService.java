@@ -186,8 +186,7 @@ public class RepositoryCollaboratorAdminService {
 
 		User target =
 				userRepository
-						.findById(request.userId())
-						.filter(u -> u.isActive() && u.getDeletedAt() == null)
+						.findActiveByIdForUpdate(request.userId())
 						.orElseThrow(
 								() -> AppException.notFound("USER_NOT_FOUND", "Usuário não encontrado."));
 
@@ -200,10 +199,21 @@ public class RepositoryCollaboratorAdminService {
 		Instant now = Instant.now();
 		target.grantRepositoryCollaboratorAdmin(
 				collaborator.getGithubUserId(), collaborator.getGithubUsername());
-		userRepository.saveAndFlush(target);
+		try {
+			userRepository.saveAndFlush(target);
 
-		collaborator.linkUser(target, now);
-		collaborator = collaboratorRepository.saveAndFlush(collaborator);
+			collaborator.linkUser(target, now);
+			collaborator = collaboratorRepository.saveAndFlush(collaborator);
+		} catch (DataIntegrityViolationException ex) {
+			if (DatabaseConstraintUtils.isUniqueViolation(ex, "uk_repo_collaborators_user_id")
+					|| DatabaseConstraintUtils.isUniqueViolation(ex, "uk_users_github_user_id")
+					|| DatabaseConstraintUtils.isUniqueViolation(ex, "uk_users_github_username")) {
+				throw AppException.conflict(
+						"USER_ALREADY_LINKED_COLLABORATOR",
+						"Esta conta ou colaborador já está vinculada no repositório.");
+			}
+			throw ex;
+		}
 
 		// Revoga refresh tokens antigos para que a nova sessão emita claims ADMIN atualizadas.
 		refreshTokenRepository.revokeAllActiveByUserId(target.getId(), now);
@@ -225,8 +235,9 @@ public class RepositoryCollaboratorAdminService {
 		Pageable pageable = PaginationParams.of(page, pageSize, Sort.unsorted());
 		Page<User> users =
 				roleFilter != null
-						? userRepository.findByRoleAndDeletedAtIsNullOrderByCreatedAtDesc(roleFilter, pageable)
-						: userRepository.findByDeletedAtIsNullOrderByCreatedAtDesc(pageable);
+						? userRepository.findByRoleAndIsActiveTrueAndDeletedAtIsNullOrderByCreatedAtDesc(
+								roleFilter, pageable)
+						: userRepository.findByIsActiveTrueAndDeletedAtIsNullOrderByCreatedAtDesc(pageable);
 
 		return PageResponse.from(
 				users.map(
@@ -272,6 +283,14 @@ public class RepositoryCollaboratorAdminService {
 		if (caller.getRole() != UserRole.ADMIN) {
 			throw AppException.forbidden(
 					"FORBIDDEN", "Acesso restrito a administradores da plataforma.");
+		}
+		if (caller.isRepoCollaborator()
+				&& collaboratorRepository
+						.findByUserId(callerId)
+						.filter(RepositoryCollaborator::isEligibleForAdminAccess)
+						.isEmpty()) {
+			throw AppException.forbidden(
+					"FORBIDDEN", "Acesso administrativo do colaborador do repositório foi revogado.");
 		}
 		return caller;
 	}

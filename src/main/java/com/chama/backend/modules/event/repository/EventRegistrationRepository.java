@@ -47,6 +47,19 @@ public interface EventRegistrationRepository extends JpaRepository<EventRegistra
 					+ "AND r.event.id IN (SELECT e.id FROM Event e WHERE e.startsAt > :now)")
 	int cancelAllConfirmedFutureByUserId(@Param("userId") UUID userId, @Param("now") Instant now);
 
+	/**
+	 * Cancela em lote inscrições confirmadas em eventos futuros organizados por uma conta suspensa ou
+	 * excluída via LGPD.
+	 */
+	@Modifying(clearAutomatically = true, flushAutomatically = true)
+	@Query(
+			"UPDATE EventRegistration r SET r.status = com.chama.backend.modules.event.model.RegistrationStatus.CANCELLED, "
+					+ "r.cancelledAt = :now, r.updatedAt = :now "
+					+ "WHERE r.status = com.chama.backend.modules.event.model.RegistrationStatus.CONFIRMED "
+					+ "AND r.event.id IN (SELECT e.id FROM Event e WHERE e.organizer.id = :organizerId AND e.startsAt > :now)")
+	int cancelAllConfirmedFutureByEventOrganizerId(
+			@Param("organizerId") UUID organizerId, @Param("now") Instant now);
+
 	/** Lista inscrições do usuário com fetch explícito do evento para evitar N+1 na página /usuario. */
 	@EntityGraph(attributePaths = {"event"})
 	Page<EventRegistration> findByUserIdOrderByRegisteredAtDesc(UUID userId, Pageable pageable);

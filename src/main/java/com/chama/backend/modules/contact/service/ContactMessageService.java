@@ -47,7 +47,7 @@ public class ContactMessageService {
 						request.contact(),
 						request.subject(),
 						request.message(),
-						request.privacyAccepted());
+						Boolean.TRUE.equals(request.privacyAccepted()));
 		entity = contactMessageRepository.saveAndFlush(entity);
 
 		log.info(

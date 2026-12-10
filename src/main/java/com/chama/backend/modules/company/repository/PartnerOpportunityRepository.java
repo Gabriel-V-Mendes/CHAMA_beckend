@@ -31,7 +31,7 @@ public interface PartnerOpportunityRepository
 	/** Arquiva todas as oportunidades da empresa ao remover/anonimizar a conta (LGPD Art. 18). */
 	@Modifying(clearAutomatically = true, flushAutomatically = true)
 	@Query(
-			"UPDATE PartnerOpportunity o SET o.status = 'ARCHIVED', o.deletedAt = :now "
+			"UPDATE PartnerOpportunity o SET o.status = 'ARCHIVED', o.deletedAt = :now, o.updatedAt = :now "
 					+ "WHERE o.company.id = :companyId AND o.deletedAt IS NULL")
 	void archiveAllByCompanyId(@Param("companyId") UUID companyId, @Param("now") Instant now);
 }

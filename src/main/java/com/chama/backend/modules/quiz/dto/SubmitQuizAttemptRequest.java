@@ -12,7 +12,7 @@ public record SubmitQuizAttemptRequest(
 		@NotEmpty(message = "Envie ao menos uma resposta para o quiz")
 		@Size(max = 100, message = "Número máximo de respostas excedido")
 		@Valid
-		List<AnswerItem> answers) {
+		List<@NotNull(message = "Item de resposta não pode ser nulo") AnswerItem> answers) {
 
 	public record AnswerItem(
 			@NotNull(message = "question_id é obrigatório") UUID questionId,

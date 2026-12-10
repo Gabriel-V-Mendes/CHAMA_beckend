@@ -77,21 +77,7 @@ public class EventService {
 	public EventResponse publishEvent(UUID eventId, UUID callerId) {
 		User caller = requireOrganizerOrAdmin(callerId, "publicar");
 
-		// Se o parceiro possuir empresa cadastrada, exige aprovação ativa antes de publicar eventos públicos.
-		if (caller.getRole() == UserRole.PARTNER) {
-			partnerCompanyRepository
-					.findByOwnerUserId(callerId)
-					.ifPresent(
-							company -> {
-								if (company.getDeletedAt() != null
-										|| company.getVerificationStatus() != CompanyVerificationStatus.APPROVED) {
-									throw AppException.forbidden(
-											"COMPANY_NOT_APPROVED",
-											"A empresa precisa estar aprovada pela equipe CHAMA antes de publicar eventos.");
-								}
-							});
-		}
-
+		// Carrega e valida titularidade (BOLA/IDOR -> 404) ANTES de checar moderação da empresa.
 		Event event =
 				eventRepository
 						.findActiveByIdForUpdate(eventId)
@@ -100,6 +86,19 @@ public class EventService {
 										caller.getRole() == UserRole.ADMIN
 												|| e.getOrganizer().getId().equals(callerId))
 						.orElseThrow(() -> AppException.notFound("EVENT_NOT_FOUND", "Evento não encontrado."));
+
+		// Se o organizador do evento possuir empresa cadastrada, exige aprovação ativa (inclusive para ADMIN).
+		partnerCompanyRepository
+				.findByOwnerUserId(event.getOrganizer().getId())
+				.ifPresent(
+						company -> {
+							if (company.getDeletedAt() != null
+									|| company.getVerificationStatus() != CompanyVerificationStatus.APPROVED) {
+								throw AppException.forbidden(
+										"COMPANY_NOT_APPROVED",
+										"A empresa precisa estar aprovada pela equipe CHAMA antes de publicar eventos.");
+							}
+						});
 
 		if (event.getStatus() != EventStatus.DRAFT) {
 			throw AppException.unprocessable(
@@ -178,10 +177,16 @@ public class EventService {
 					"EVENT_INVALID_STATUS_TRANSITION",
 					"Eventos já cancelados ou encerrados não podem ser cancelados.");
 		}
+		Instant now = Instant.now();
+		if (!now.isBefore(event.getEndsAt())) {
+			throw AppException.unprocessable(
+					"EVENT_ALREADY_COMPLETED",
+					"Não é possível cancelar um evento que já foi encerrado.");
+		}
 
 		event.cancel();
 		event = eventRepository.saveAndFlush(event);
-		eventRegistrationRepository.cancelAllConfirmedByEventId(eventId, Instant.now());
+		eventRegistrationRepository.cancelAllConfirmedByEventId(eventId, now);
 
 		log.info("Evento cancelado [event_id={}, caller_id={}]", eventId, callerId);
 		return eventMapper.toResponse(event);

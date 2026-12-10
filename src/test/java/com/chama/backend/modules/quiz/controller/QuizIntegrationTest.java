@@ -191,5 +191,20 @@ class QuizIntegrationTest {
 								.content(incomplete))
 				.andExpect(status().isUnprocessableContent())
 				.andExpect(jsonPath("$.error.code").value("INVALID_QUIZ_ANSWERS"));
+
+		// Regressão NPE: elementos nulos na lista answers devem retornar 422 VALIDATION_ERROR (nunca 500)
+		mockMvc
+				.perform(
+						post("/api/v1/quizzes/knowledge-v1/attempts")
+								.with(req -> {
+									req.setRemoteAddr("198.51.100.23");
+									return req;
+								})
+								.contentType(MediaType.APPLICATION_JSON)
+								.content("""
+										{ "answers": [null, null, null, null, null] }
+										"""))
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
 	}
 }

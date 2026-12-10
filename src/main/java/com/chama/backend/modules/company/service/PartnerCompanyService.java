@@ -17,12 +17,14 @@ import com.chama.backend.modules.company.dto.UpdatePartnerCompanyProfileRequest;
 import com.chama.backend.modules.company.model.CompanyVerificationStatus;
 import com.chama.backend.modules.company.model.PartnerCompany;
 import com.chama.backend.modules.company.repository.PartnerCompanyRepository;
-import com.chama.backend.modules.company.repository.PartnerOpportunityRepository;
 import com.chama.backend.modules.content.repository.LegalDocumentRepository;
 import com.chama.backend.modules.event.mapper.EventMapper;
+import com.chama.backend.modules.event.repository.EventRegistrationRepository;
+import com.chama.backend.modules.event.repository.EventRepository;
 import com.chama.backend.modules.user.model.User;
 import com.chama.backend.modules.user.model.UserRole;
 import com.chama.backend.modules.user.repository.UserRepository;
+import com.chama.backend.modules.user.service.UserProfileService;
 import jakarta.persistence.criteria.Predicate;
 import java.text.Normalizer;
 import java.time.Instant;
@@ -54,8 +56,10 @@ public class PartnerCompanyService {
 			java.util.Set.of("me", "admin", "register");
 
 	private final PartnerCompanyRepository companyRepository;
-	private final PartnerOpportunityRepository opportunityRepository;
+	private final EventRepository eventRepository;
+	private final EventRegistrationRepository eventRegistrationRepository;
 	private final UserRepository userRepository;
+	private final UserProfileService userProfileService;
 	private final RefreshTokenRepository refreshTokenRepository;
 	private final LegalDocumentRepository legalDocumentRepository;
 	private final PasswordEncoder passwordEncoder;
@@ -64,16 +68,20 @@ public class PartnerCompanyService {
 
 	public PartnerCompanyService(
 			PartnerCompanyRepository companyRepository,
-			PartnerOpportunityRepository opportunityRepository,
+			EventRepository eventRepository,
+			EventRegistrationRepository eventRegistrationRepository,
 			UserRepository userRepository,
+			UserProfileService userProfileService,
 			RefreshTokenRepository refreshTokenRepository,
 			LegalDocumentRepository legalDocumentRepository,
 			PasswordEncoder passwordEncoder,
 			JwtTokenService jwtTokenService,
 			SensitiveDataCryptoService cryptoService) {
 		this.companyRepository = companyRepository;
-		this.opportunityRepository = opportunityRepository;
+		this.eventRepository = eventRepository;
+		this.eventRegistrationRepository = eventRegistrationRepository;
 		this.userRepository = userRepository;
+		this.userProfileService = userProfileService;
 		this.refreshTokenRepository = refreshTokenRepository;
 		this.legalDocumentRepository = legalDocumentRepository;
 		this.passwordEncoder = passwordEncoder;
@@ -287,33 +295,20 @@ public class PartnerCompanyService {
 	}
 
 	/**
-	 * Exclusão/anonimização definitiva da empresa parceira, arquivamento de oportunidades,
-	 * anonimização da conta de login e revogação de todas as sessões ativas (LGPD Art. 18).
+	 * Exclusão/anonimização definitiva da empresa parceira, delegando ao fluxo unificado de
+	 * anonimização LGPD Art. 18 (arquiva oportunidades, cancela eventos futuros e inscrições,
+	 * anonimiza empresa e conta de login e revoga todos os refresh tokens ativos).
 	 */
 	@Transactional
 	public void deleteMyCompany(UUID callerId) {
-		User owner = requireActivePartner(callerId);
+		requireActivePartner(callerId);
 		PartnerCompany company =
 				companyRepository
 						.findByOwnerUserIdAndDeletedAtIsNull(callerId)
 						.orElseThrow(
 								() -> AppException.notFound("COMPANY_NOT_FOUND", "Perfil de empresa não encontrado."));
 
-		Instant now = Instant.now();
-		opportunityRepository.archiveAllByCompanyId(company.getId(), now);
-
-		String anonToken = "deleted-" + company.getId();
-		company.anonymizeAndDelete(
-				cryptoService.encrypt(anonToken),
-				cryptoService.blindIndex(anonToken),
-				cryptoService.encrypt(anonToken + "@anonymized.invalid"),
-				now);
-		companyRepository.saveAndFlush(company);
-
-		owner.anonymizeAndDeactivate(now);
-		userRepository.saveAndFlush(owner);
-
-		refreshTokenRepository.revokeAllActiveByUserId(owner.getId(), now);
+		userProfileService.deleteMyAccount(callerId);
 		log.info(
 				"Empresa parceira anonimizada e encerrada pelo titular (LGPD) [company_id={}, caller_id={}]",
 				company.getId(),
@@ -358,7 +353,10 @@ public class PartnerCompanyService {
 		return toPrivateResponse(company);
 	}
 
-	/** Suspende uma empresa parceira removendo-a imediatamente da vitrine pública (ADMIN). */
+	/**
+	 * Suspende uma empresa parceira removendo-a imediatamente da vitrine pública e cancelando seus
+	 * eventos futuros ainda ativos (ADMIN).
+	 */
 	@Transactional
 	public PartnerCompanyPrivateResponse suspendCompany(UUID companyId, UUID callerId) {
 		requireActiveAdmin(callerId);
@@ -367,8 +365,13 @@ public class PartnerCompanyService {
 						.findByIdAndDeletedAtIsNull(companyId)
 						.orElseThrow(
 								() -> AppException.notFound("COMPANY_NOT_FOUND", "Empresa parceira não encontrada."));
+		Instant now = Instant.now();
 		company.suspend();
 		company = companyRepository.saveAndFlush(company);
+
+		UUID ownerUserId = company.getOwnerUser().getId();
+		eventRegistrationRepository.cancelAllConfirmedFutureByEventOrganizerId(ownerUserId, now);
+		eventRepository.cancelAllActiveFutureByOrganizerId(ownerUserId, now);
 
 		log.info("Empresa parceira suspensa [company_id={}, caller_id={}]", companyId, callerId);
 		return toPrivateResponse(company);
@@ -411,7 +414,10 @@ public class PartnerCompanyService {
 		if (normalized.isBlank()) {
 			normalized = "empresa";
 		}
-		String base = normalized.length() > 80 ? normalized.substring(0, 80) : normalized;
+		String base = normalized.length() > 80 ? normalized.substring(0, 80).replaceAll("-+$", "") : normalized;
+		if (base.isBlank()) {
+			base = "empresa";
+		}
 		String candidate = RESERVED_SLUGS.contains(base) ? base + "-empresa" : base;
 		while (RESERVED_SLUGS.contains(candidate) || companyRepository.existsBySlugIgnoreCase(candidate)) {
 			String suffix = UUID.randomUUID().toString().substring(0, 6);

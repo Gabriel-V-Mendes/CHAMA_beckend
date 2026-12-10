@@ -432,6 +432,43 @@ class PartnerCompanyAndOpportunityIntegrationTest {
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.error.code").value("COMPANY_NOT_APPROVED"));
 
+		// Precedência BOLA/IDOR: evento inexistente/alheio retorna 404 antes de 403 COMPANY_NOT_APPROVED
+		mockMvc
+				.perform(
+						post("/api/v1/events/" + UUID.randomUUID() + "/publish")
+								.header("Authorization", "Bearer " + partnerToken))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.error.code").value("EVENT_NOT_FOUND"));
+
+		// ADMIN também não pode publicar rascunho de empresa ainda PENDING_REVIEW
+		String adminToken = tokenFor(UserRole.ADMIN);
+		mockMvc
+				.perform(
+						post("/api/v1/events/" + eventId + "/publish")
+								.header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.error.code").value("COMPANY_NOT_APPROVED"));
+
+		// Após aprovação e publicação do evento, suspender a empresa cancela e oculta imediatamente o evento
+		mockMvc
+				.perform(
+						post("/api/v1/partner-companies/" + companyId + "/approve")
+								.header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isOk());
+		mockMvc
+				.perform(
+						post("/api/v1/events/" + eventId + "/publish")
+								.header("Authorization", "Bearer " + partnerToken))
+				.andExpect(status().isOk());
+		mockMvc
+				.perform(
+						post("/api/v1/partner-companies/" + companyId + "/suspend")
+								.header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isOk());
+		mockMvc
+				.perform(get("/api/v1/events/" + eventId))
+				.andExpect(status().isNotFound());
+
 		// Exclusão via DELETE /api/v1/users/me também anonimiza a PartnerCompany vinculada (LGPD Art. 18).
 		mockMvc
 				.perform(delete("/api/v1/users/me").header("Authorization", "Bearer " + partnerToken))

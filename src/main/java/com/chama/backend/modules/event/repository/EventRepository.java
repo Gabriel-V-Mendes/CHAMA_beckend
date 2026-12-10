@@ -3,6 +3,7 @@ package com.chama.backend.modules.event.repository;
 import com.chama.backend.modules.event.model.Event;
 import com.chama.backend.modules.event.model.EventStatus;
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -10,6 +11,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -33,4 +35,19 @@ public interface EventRepository
 	Page<Event> findAllByDeletedAtIsNull(Pageable pageable);
 
 	long countByStatusAndDeletedAtIsNull(EventStatus status);
+
+	/**
+	 * Cancela em lote eventos futuros ainda ativos (DRAFT/PUBLISHED) de um organizador quando a
+	 * empresa é suspensa ou a conta é excluída via LGPD, removendo-os imediatamente da vitrine pública.
+	 */
+	@Modifying(clearAutomatically = true, flushAutomatically = true)
+	@Query(
+			"UPDATE Event e SET e.status = com.chama.backend.modules.event.model.EventStatus.CANCELLED, "
+					+ "e.updatedAt = :now "
+					+ "WHERE e.organizer.id = :organizerId AND e.deletedAt IS NULL "
+					+ "AND e.status IN (com.chama.backend.modules.event.model.EventStatus.DRAFT, "
+					+ "com.chama.backend.modules.event.model.EventStatus.PUBLISHED) "
+					+ "AND e.startsAt > :now")
+	int cancelAllActiveFutureByOrganizerId(
+			@Param("organizerId") UUID organizerId, @Param("now") Instant now);
 }

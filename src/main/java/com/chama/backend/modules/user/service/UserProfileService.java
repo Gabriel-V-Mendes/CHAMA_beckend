@@ -12,6 +12,7 @@ import com.chama.backend.modules.event.dto.UserEventRegistrationResponse;
 import com.chama.backend.modules.event.model.Event;
 import com.chama.backend.modules.event.model.EventRegistration;
 import com.chama.backend.modules.event.repository.EventRegistrationRepository;
+import com.chama.backend.modules.event.repository.EventRepository;
 import com.chama.backend.modules.quiz.dto.UserQuizAttemptSummaryResponse;
 import com.chama.backend.modules.quiz.repository.QuizAttemptRepository;
 import com.chama.backend.modules.user.dto.UpdateUserProfileRequest;
@@ -43,6 +44,7 @@ public class UserProfileService {
 
 	private final UserRepository userRepository;
 	private final StudentProfileRepository studentProfileRepository;
+	private final EventRepository eventRepository;
 	private final EventRegistrationRepository eventRegistrationRepository;
 	private final RefreshTokenRepository refreshTokenRepository;
 	private final RepositoryCollaboratorRepository repositoryCollaboratorRepository;
@@ -54,6 +56,7 @@ public class UserProfileService {
 	public UserProfileService(
 			UserRepository userRepository,
 			StudentProfileRepository studentProfileRepository,
+			EventRepository eventRepository,
 			EventRegistrationRepository eventRegistrationRepository,
 			RefreshTokenRepository refreshTokenRepository,
 			RepositoryCollaboratorRepository repositoryCollaboratorRepository,
@@ -63,6 +66,7 @@ public class UserProfileService {
 			SensitiveDataCryptoService cryptoService) {
 		this.userRepository = userRepository;
 		this.studentProfileRepository = studentProfileRepository;
+		this.eventRepository = eventRepository;
 		this.eventRegistrationRepository = eventRegistrationRepository;
 		this.refreshTokenRepository = refreshTokenRepository;
 		this.repositoryCollaboratorRepository = repositoryCollaboratorRepository;
@@ -158,17 +162,21 @@ public class UserProfileService {
 	@Transactional
 	public UserProfileResponse updateMyProfile(UUID userId, UpdateUserProfileRequest request) {
 		User user = requireActiveUser(userId);
+		StudentProfile profile = studentProfileRepository.findByUserId(userId).orElse(null);
+		// Evita dessincronização entre users.city e student_profiles.city quando city é omitida no PATCH.
+		String resolvedCity =
+				request.city() != null ? request.city() : (profile != null ? profile.getCity() : null);
+
 		user.updateProfile(
 				request.fullName(),
 				request.bio(),
-				request.city(),
+				resolvedCity,
 				request.stateUf(),
 				request.avatarUrl());
 		user = userRepository.saveAndFlush(user);
 
-		StudentProfile profile = studentProfileRepository.findByUserId(userId).orElse(null);
 		if (profile != null) {
-			profile.updateProfile(request.fullName(), request.city(), request.neighborhood());
+			profile.updateProfile(request.fullName(), resolvedCity, request.neighborhood());
 			profile = studentProfileRepository.saveAndFlush(profile);
 		}
 
@@ -231,6 +239,10 @@ public class UserProfileService {
 									now);
 							partnerCompanyRepository.saveAndFlush(company);
 						});
+
+		// Cancela eventos futuros organizados pela conta excluída e suas respectivas inscrições.
+		eventRegistrationRepository.cancelAllConfirmedFutureByEventOrganizerId(userId, now);
+		eventRepository.cancelAllActiveFutureByOrganizerId(userId, now);
 
 		// Libera vagas de eventos futuros ocupadas pelo titular excluído sem distorcer eventos passados.
 		eventRegistrationRepository.cancelAllConfirmedFutureByUserId(userId, now);

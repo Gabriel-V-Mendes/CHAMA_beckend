@@ -170,6 +170,21 @@ class EventPublishIntegrationTest {
 				.andExpect(jsonPath("$.error.code").value("EVENT_ALREADY_STARTED"));
 	}
 
+	/** Evento já encerrado no passado não pode ser cancelado (422 EVENT_ALREADY_COMPLETED). */
+	@Test
+	void shouldRejectCancellingAlreadyCompletedEvent() throws Exception {
+		Event pastEvent = saveDraft(owner, Instant.now().minus(5, ChronoUnit.HOURS));
+		pastEvent.publish();
+		pastEvent = eventRepository.saveAndFlush(pastEvent);
+
+		mockMvc
+				.perform(
+						post("/api/v1/events/" + pastEvent.getId() + "/cancel")
+								.header("Authorization", "Bearer " + tokenFor(owner)))
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.error.code").value("EVENT_ALREADY_COMPLETED"));
+	}
+
 	/** Evento inexistente retorna 404. */
 	@Test
 	void shouldReturnNotFoundWhenPublishingUnknownEvent() throws Exception {

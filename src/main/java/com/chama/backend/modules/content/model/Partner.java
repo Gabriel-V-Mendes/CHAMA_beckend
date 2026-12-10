@@ -57,6 +57,7 @@ public class Partner {
 	}
 
 	public void softDelete(Instant now) {
+		this.slug = "del-" + this.id;
 		this.deletedAt = now;
 		this.isActive = false;
 	}

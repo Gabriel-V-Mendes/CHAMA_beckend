@@ -138,6 +138,50 @@ class ContentIntegrationTest {
 								.content(badResource))
 				.andExpect(status().isUnprocessableContent())
 				.andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+		// Soft delete de parceiro institucional libera o slug para recriação futura
+		String partnerBody =
+				"""
+				{
+				  "slug": "parceiro-recriavel",
+				  "name": "Instituto Teste",
+				  "logo_url": "https://cdn.example.org/logo.png",
+				  "website_url": "https://instituto.example.org",
+				  "display_order": 50
+				}
+				""";
+		String createdPartner =
+				mockMvc
+						.perform(
+								post("/api/v1/partners")
+										.header("Authorization", "Bearer " + adminToken)
+										.contentType(MediaType.APPLICATION_JSON)
+										.content(partnerBody))
+						.andExpect(status().isCreated())
+						.andReturn()
+						.getResponse()
+						.getContentAsString();
+		String partnerId = JsonPath.read(createdPartner, "$.id");
+
+		mockMvc
+				.perform(delete("/api/v1/partners/" + partnerId).header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isNoContent());
+
+		String recreatedPartner =
+				mockMvc
+						.perform(
+								post("/api/v1/partners")
+										.header("Authorization", "Bearer " + adminToken)
+										.contentType(MediaType.APPLICATION_JSON)
+										.content(partnerBody))
+						.andExpect(status().isCreated())
+						.andReturn()
+						.getResponse()
+						.getContentAsString();
+		String recreatedId = JsonPath.read(recreatedPartner, "$.id");
+		mockMvc
+				.perform(delete("/api/v1/partners/" + recreatedId).header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isNoContent());
 	}
 
 	private String tokenFor(UserRole role) {

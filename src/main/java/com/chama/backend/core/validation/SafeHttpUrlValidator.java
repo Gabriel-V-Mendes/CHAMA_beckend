@@ -59,6 +59,15 @@ public class SafeHttpUrlValidator implements ConstraintValidator<SafeHttpUrl, St
 		boolean isBracketedIpv6 = lowerHost.startsWith("[") && lowerHost.endsWith("]");
 		if (isBracketedIpv6) {
 			lowerHost = lowerHost.substring(1, lowerHost.length() - 1);
+		} else {
+			// Remove trailing dots de FQDNs absolutos (ex.: "localhost.", "metadata.google.internal.")
+			// para impedir bypass de bloqueio de domínios internos/loopback.
+			while (lowerHost.endsWith(".")) {
+				lowerHost = lowerHost.substring(0, lowerHost.length() - 1);
+			}
+			if (lowerHost.isBlank() || lowerHost.startsWith(".") || lowerHost.contains("..")) {
+				return false;
+			}
 		}
 
 		if (isBlockedHost(lowerHost, isBracketedIpv6)) {
@@ -137,6 +146,9 @@ public class SafeHttpUrlValidator implements ConstraintValidator<SafeHttpUrl, St
 		if (a == 192 && b == 0 && (c == 0 || c == 2)) {
 			return true; // 192.0.0.0/24 e TEST-NET-1
 		}
+		if (a == 198 && (b == 18 || b == 19)) {
+			return true; // 198.18.0.0/15 (RFC 2544 benchmark / redes internas)
+		}
 		if (a >= 224) {
 			return true; // Multicast (224.0.0.0/4) e reservado/broadcast (240.0.0.0/4)
 		}
@@ -176,7 +188,52 @@ public class SafeHttpUrlValidator implements ConstraintValidator<SafeHttpUrl, St
 				if (firstByte == 0xFE && (secondByte & 0xC0) == 0x80) {
 					return true;
 				}
-				// IPv4-compatible (::a.b.c.d) ou IPv4-translated (64:ff9b::/96)
+				// Discard-only 100::/64 (RFC 6666)
+				if (firstByte == 0x01
+						&& secondByte == 0x00
+						&& bytes[2] == 0
+						&& bytes[3] == 0
+						&& bytes[4] == 0
+						&& bytes[5] == 0
+						&& bytes[6] == 0
+						&& bytes[7] == 0) {
+					return true;
+				}
+				// Teredo 2001:0000::/32 (RFC 4380 — encapsula IPv4 arbitrário)
+				if (firstByte == 0x20 && secondByte == 0x01 && bytes[2] == 0 && bytes[3] == 0) {
+					return true;
+				}
+				// 6to4 2002::/16 (RFC 3056): valida o IPv4 embutido nos bytes 2..5
+				if (firstByte == 0x20 && secondByte == 0x02) {
+					return isNonPublicIpv4(
+							bytes[2] & 0xFF, bytes[3] & 0xFF, bytes[4] & 0xFF, bytes[5] & 0xFF);
+				}
+				// NAT64 local-use 64:ff9b:1::/48 (RFC 8215 — uso privado)
+				if (firstByte == 0x00
+						&& secondByte == 0x64
+						&& (bytes[2] & 0xFF) == 0xFF
+						&& (bytes[3] & 0xFF) == 0x9B
+						&& bytes[4] == 0x00
+						&& bytes[5] == 0x01) {
+					return true;
+				}
+				// NAT64 well-known 64:ff9b::/96 (RFC 6052): valida o IPv4 embutido nos bytes 12..15
+				if (firstByte == 0x00
+						&& secondByte == 0x64
+						&& (bytes[2] & 0xFF) == 0xFF
+						&& (bytes[3] & 0xFF) == 0x9B
+						&& bytes[4] == 0
+						&& bytes[5] == 0
+						&& bytes[6] == 0
+						&& bytes[7] == 0
+						&& bytes[8] == 0
+						&& bytes[9] == 0
+						&& bytes[10] == 0
+						&& bytes[11] == 0) {
+					return isNonPublicIpv4(
+							bytes[12] & 0xFF, bytes[13] & 0xFF, bytes[14] & 0xFF, bytes[15] & 0xFF);
+				}
+				// IPv4-compatible (::a.b.c.d)
 				boolean allZeroPrefix = true;
 				for (int i = 0; i < 12; i++) {
 					if (bytes[i] != 0) {

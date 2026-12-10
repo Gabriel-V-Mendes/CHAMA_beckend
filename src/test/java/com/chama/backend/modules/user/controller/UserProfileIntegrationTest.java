@@ -128,6 +128,20 @@ class UserProfileIntegrationTest {
 				.andExpect(jsonPath("$.neighborhood").value("Partenon"))
 				.andExpect(jsonPath("$.avatar_url").value("https://cdn.example.org/avatars/ana.jpg"));
 
+		// Omitir city no PATCH não deve gravar users.city = null em dessincronia com student_profiles
+		mockMvc
+				.perform(
+						patch("/api/v1/users/me")
+								.header("Authorization", "Bearer " + studentToken)
+								.contentType(MediaType.APPLICATION_JSON)
+								.content("""
+										{ "full_name": "Ana Clara Silva", "bio": "Bio atualizada" }
+										"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.city").value("Porto Alegre"));
+		assertThat(userRepository.findById(student.getId()).orElseThrow().getCity())
+				.isEqualTo("Porto Alegre");
+
 		// Regressão Mass Assignment: não permite alterar role ou xp_total
 		String massAssignment =
 				"""
