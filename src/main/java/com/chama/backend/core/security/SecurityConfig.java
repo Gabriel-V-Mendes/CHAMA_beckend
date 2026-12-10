@@ -59,18 +59,22 @@ public class SecurityConfig {
 	}
 
 	/**
-	 * Cadeia dedicada para OpenAPI / Swagger UI, registrada apenas quando springdoc.api-docs.enabled=true
-	 * (perfil dev). Em produção o bean não é criado, mantendo a superfície fechada (fail-closed).
+	 * Cadeia dedicada para OpenAPI / Swagger UI (/swagger-ui/**, /swagger-ui.html, /v3/api-docs/**),
+	 * liberada via permitAll() enquanto springdoc.api-docs.enabled não for explicitamente false.
 	 */
 	@Bean
 	@Order(1)
-	@ConditionalOnProperty(name = "springdoc.api-docs.enabled", havingValue = "true")
+	@ConditionalOnProperty(
+			name = "springdoc.api-docs.enabled",
+			havingValue = "true",
+			matchIfMissing = true)
 	public SecurityFilterChain openApiSecurityFilterChain(HttpSecurity http) {
 		return http.securityMatcher(
 						"/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")
 				.csrf(AbstractHttpConfigurer::disable)
 				.httpBasic(AbstractHttpConfigurer::disable)
 				.formLogin(AbstractHttpConfigurer::disable)
+				.cors(cors -> cors.configurationSource(corsConfigurationSource()))
 				.sessionManagement(
 						session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.headers(
@@ -89,6 +93,13 @@ public class SecurityConfig {
 						auth ->
 								auth.requestMatchers(
 												HttpMethod.GET,
+												"/v3/api-docs",
+												"/v3/api-docs/**",
+												"/swagger-ui.html",
+												"/swagger-ui/**")
+										.permitAll()
+										.requestMatchers(
+												HttpMethod.HEAD,
 												"/v3/api-docs",
 												"/v3/api-docs/**",
 												"/swagger-ui.html",
@@ -245,11 +256,14 @@ public class SecurityConfig {
 		return converter;
 	}
 
-	/** Restringe CORS apenas às origens explícitas configuradas em CORS_ALLOWED_ORIGINS. */
+	/**
+	 * Restringe CORS apenas às origens explícitas configuradas em FRONTEND_URL (múltiplas origens
+	 * separadas por vírgula; fallback legado: CORS_ALLOWED_ORIGINS).
+	 */
 	@Bean
 	public CorsConfigurationSource corsConfigurationSource() {
 		CorsConfiguration config = new CorsConfiguration();
-		config.setAllowedOrigins(properties.corsAllowedOrigins());
+		config.setAllowedOrigins(properties.normalizedCorsAllowedOrigins());
 		config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 		config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Request-Id"));
 		config.setExposedHeaders(List.of("X-Request-Id"));

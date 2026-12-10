@@ -1,6 +1,9 @@
 package com.chama.backend.core.config;
 
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -13,14 +16,16 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * Valida a geração da especificação OpenAPI 3 com as anotações @Operation (summary e description)
- * quando habilitada no ambiente de desenvolvimento (sugestão de revisão do @akaMaverick, PR #4).
+ * Valida a exposição da especificação OpenAPI 3 / Swagger UI (incluindo proxy HTTPS via
+ * server.forward-headers-strategy=framework) e a configuração global de CORS via FRONTEND_URL.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @TestPropertySource(
-		properties = {"springdoc.api-docs.enabled=true", "springdoc.swagger-ui.enabled=true"})
+		properties = {
+			"FRONTEND_URL=https://chama.example.com/, http://localhost:5173"
+		})
 class OpenApiDocumentationIntegrationTest {
 
 	@Autowired
@@ -45,5 +50,52 @@ class OpenApiDocumentationIntegrationTest {
 				.andExpect(
 						jsonPath("$.paths['/api/v1/auth/register'].post.summary")
 								.value("Cadastrar estudante e iniciar sessão"));
+	}
+
+	@Test
+	void shouldPermitSwaggerUiAndRespectForwardedHttpsHeaders() throws Exception {
+		mockMvc
+				.perform(get("/swagger-ui.html"))
+				.andExpect(status().is3xxRedirection())
+				.andExpect(header().string("Location", startsWith("/swagger-ui/index.html")));
+
+		mockMvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+
+		mockMvc.perform(get("/v3/api-docs/swagger-config")).andExpect(status().isOk());
+
+		mockMvc
+				.perform(
+						get("/v3/api-docs")
+								.header("X-Forwarded-Proto", "https")
+								.header("X-Forwarded-Host", "api.chama.example.com"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.servers[0].url").value("https://api.chama.example.com"));
+	}
+
+	@Test
+	void shouldAllowMultipleCorsOriginsFromFrontendUrlAndRejectUnknownOrigin() throws Exception {
+		mockMvc
+				.perform(
+						options("/api/v1/events")
+								.header("Origin", "http://localhost:5173")
+								.header("Access-Control-Request-Method", "GET"))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
+
+		mockMvc
+				.perform(
+						options("/api/v1/events")
+								.header("Origin", "https://chama.example.com")
+								.header("Access-Control-Request-Method", "GET"))
+				.andExpect(status().isOk())
+				.andExpect(header().string("Access-Control-Allow-Origin", "https://chama.example.com"));
+
+		mockMvc
+				.perform(
+						options("/api/v1/events")
+								.header("Origin", "https://evil.example.com")
+								.header("Access-Control-Request-Method", "GET"))
+				.andExpect(status().isForbidden())
+				.andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
 	}
 }

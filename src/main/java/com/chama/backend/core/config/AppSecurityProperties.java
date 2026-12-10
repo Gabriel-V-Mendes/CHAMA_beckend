@@ -98,10 +98,26 @@ public record AppSecurityProperties(
 	}
 
 	/** Garante conformidade com Spec 04: CORS nunca deve liberar curinga '*'. */
-	@AssertTrue(message = "CORS_ALLOWED_ORIGINS deve listar origens explícitas e nunca usar '*'")
+	@AssertTrue(message = "FRONTEND_URL / CORS_ALLOWED_ORIGINS deve listar origens explícitas e nunca usar '*'")
 	public boolean isCorsExplicitOriginsOnly() {
 		return corsAllowedOrigins != null
 				&& corsAllowedOrigins.stream().noneMatch(origin -> origin != null && "*".equals(origin.trim()));
+	}
+
+	/**
+	 * Normaliza as origens CORS (remove espaços e barras finais excedentes, evitando mismatch com o
+	 * header Origin enviado pelos navegadores).
+	 */
+	public List<String> normalizedCorsAllowedOrigins() {
+		if (corsAllowedOrigins == null) {
+			return List.of();
+		}
+		return corsAllowedOrigins.stream()
+				.filter(origin -> origin != null && !origin.isBlank())
+				.map(origin -> origin.trim().replaceAll("/+$", ""))
+				.filter(origin -> !origin.isBlank())
+				.distinct()
+				.toList();
 	}
 
 	private boolean hasAtLeast32UsefulBytes(String value) {

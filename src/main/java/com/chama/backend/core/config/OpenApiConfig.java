@@ -9,7 +9,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Configuração da especificação OpenAPI 3 / Swagger UI (habilitada apenas em desenvolvimento).
+ * Configuração da especificação OpenAPI 3 / Swagger UI (controlável via SPRINGDOC_*).
  *
  * <p>Adicionada a partir da sugestão de revisão do @akaMaverick (PR #4): "Tava pensando man, tu
  * podes usar o @Operation aqui para exemplificar o uso dessas API's, dai da pra colocar summary e

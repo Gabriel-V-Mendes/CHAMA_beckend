@@ -174,7 +174,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 	}
 
 	private String resolveClientIp(HttpServletRequest request) {
-		// Usa remoteAddr (que respeita server.forward-headers-strategy=native apenas para proxies confiáveis).
+		// Usa remoteAddr (que respeita server.forward-headers-strategy=framework atrás de proxies reversos).
 		String remoteAddr = request.getRemoteAddr();
 		return remoteAddr != null ? remoteAddr : "unknown";
 	}
