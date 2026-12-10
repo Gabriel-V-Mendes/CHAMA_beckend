@@ -232,6 +232,9 @@ public class UserProfileService {
 							partnerCompanyRepository.saveAndFlush(company);
 						});
 
+		// Libera vagas de eventos futuros ocupadas pelo titular excluído sem distorcer eventos passados.
+		eventRegistrationRepository.cancelAllConfirmedFutureByUserId(userId, now);
+
 		refreshTokenRepository.revokeAllActiveByUserId(userId, now);
 		log.info("Conta anonimizada e desativada pelo titular (LGPD) [user_id={}]", userId);
 	}

@@ -209,6 +209,11 @@ public class PartnerOpportunityService {
 	public OpportunityResponse create(UpsertOpportunityRequest request, UUID callerId) {
 		requirePartner(callerId);
 		PartnerCompany company = requireOwnedCompany(callerId);
+		if (company.getVerificationStatus() == CompanyVerificationStatus.SUSPENDED) {
+			throw AppException.forbidden(
+					"COMPANY_NOT_APPROVED",
+					"Empresas suspensas não podem criar novas oportunidades.");
+		}
 
 		validateOpportunityRules(request);
 

@@ -38,9 +38,9 @@ Permitir que empresas parceiras se cadastrem com conta corporativa própria (`Us
 - `GET /api/v1/partner-companies` (`200 OK`, público, paginado) — Vitrine de empresas `approved` com filtros `?industry=`, `?state_uf=`, `?city=`, `?q=`.
 - `GET /api/v1/partner-companies/{slug}` (`200 OK`, público) — Detalhes públicos de empresa `approved`.
 - `GET /api/v1/partner-companies/{slug}/opportunities` (`200 OK`, público, paginado) — Oportunidades publicadas da empresa (`?type=curso|evento|vaga_trabalho`).
-- `GET /api/v1/partner-companies/me` (`200 OK`, `PARTNER`/`ADMIN`) — Perfil privado da própria empresa.
-- `PATCH /api/v1/partner-companies/me` (`200 OK`, `PARTNER`/`ADMIN`) — Atualiza perfil editável da empresa.
-- `DELETE /api/v1/partner-companies/me` (`204 No Content`, `PARTNER`/`ADMIN`) — Exclusão e anonimização definitiva (LGPD Art. 18).
+- `GET /api/v1/partner-companies/me` (`200 OK`, exclusivo `PARTNER`) — Perfil privado da própria empresa (`ADMIN` recebe `403 FORBIDDEN`).
+- `PATCH /api/v1/partner-companies/me` (`200 OK`, exclusivo `PARTNER`) — Atualiza perfil editável da empresa.
+- `DELETE /api/v1/partner-companies/me` (`204 No Content`, exclusivo `PARTNER`) — Exclusão e anonimização definitiva (LGPD Art. 18).
 - `GET /api/v1/partner-companies/admin` (`200 OK`, `ADMIN`, paginado) — Moderação com filtro `?status=`.
 - `POST /api/v1/partner-companies/{company_id}/approve` (`200 OK`, `ADMIN`) — Aprova empresa.
 - `POST /api/v1/partner-companies/{company_id}/suspend` (`200 OK`, `ADMIN`) — Suspende empresa.

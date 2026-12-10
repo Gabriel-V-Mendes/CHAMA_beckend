@@ -125,7 +125,7 @@ class RepositoryCollaboratorAdminIntegrationTest {
 				  "github_username": "Gabriel-V-Mendes",
 				  "email": "gabriel.collab.admin@chama.org",
 				  "password": "CollabAdmin#2026!Strong",
-				  "terms_version": "2026-01",
+				  "terms_version": "2026-11",
 				  "bootstrap_token": "%s"
 				}
 				"""
@@ -174,7 +174,7 @@ class RepositoryCollaboratorAdminIntegrationTest {
 										  "github_username": "gabriel-v-mendes",
 										  "email": "outro.email@chama.org",
 										  "password": "CollabAdmin#2026!Strong",
-										  "terms_version": "2026-01",
+										  "terms_version": "2026-11",
 										  "bootstrap_token": "%s"
 										}
 										"""
@@ -292,7 +292,7 @@ class RepositoryCollaboratorAdminIntegrationTest {
 										  "github_username": "Fab-ne",
 										  "email": "fabne.externo@example.com",
 										  "password": "ExternalUser#2026!Strong",
-										  "terms_version": "2026-01",
+										  "terms_version": "2026-11",
 										  "bootstrap_token": "%s"
 										}
 										"""
@@ -311,7 +311,7 @@ class RepositoryCollaboratorAdminIntegrationTest {
 										  "github_username": "usuario-externo-nao-colaborador",
 										  "email": "externo@example.com",
 										  "password": "ExternalUser#2026!Strong",
-										  "terms_version": "2026-01",
+										  "terms_version": "2026-11",
 										  "bootstrap_token": "%s"
 										}
 										"""
@@ -330,12 +330,31 @@ class RepositoryCollaboratorAdminIntegrationTest {
 										  "github_username": "Montews",
 										  "email": "montews.admin@chama.org",
 										  "password": "CollabAdmin#2026!Strong",
-										  "terms_version": "2026-01",
+										  "terms_version": "2026-11",
 										  "bootstrap_token": "token-invalido-com-mais-de-32-caracteres-rejeitado"
 										}
 										"""))
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.error.code").value("INVALID_BOOTSTRAP_TOKEN"));
+
+		// Versão desatualizada dos termos é rejeitada com 422 OUTDATED_TERMS_VERSION
+		mockMvc
+				.perform(
+						post("/api/v1/admin/collaborators/activate")
+								.contentType(MediaType.APPLICATION_JSON)
+								.content(
+										"""
+										{
+										  "github_username": "Montews",
+										  "email": "montews.admin@chama.org",
+										  "password": "CollabAdmin#2026!Strong",
+										  "terms_version": "2026-01",
+										  "bootstrap_token": "%s"
+										}
+										"""
+												.formatted(TEST_BOOTSTRAP_TOKEN)))
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.error.code").value("OUTDATED_TERMS_VERSION"));
 	}
 
 	/**
@@ -357,7 +376,7 @@ class RepositoryCollaboratorAdminIntegrationTest {
 												  "github_username": "Gabriel-V-Mendes",
 												  "email": "gabriel.owner@chama.org",
 												  "password": "CollabAdmin#2026!Strong",
-												  "terms_version": "2026-01",
+												  "terms_version": "2026-11",
 												  "bootstrap_token": "%s"
 												}
 												"""

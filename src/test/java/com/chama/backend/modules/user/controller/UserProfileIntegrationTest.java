@@ -14,6 +14,7 @@ import com.chama.backend.modules.event.model.Event;
 import com.chama.backend.modules.event.model.EventCategory;
 import com.chama.backend.modules.event.model.EventModality;
 import com.chama.backend.modules.event.model.EventRegistration;
+import com.chama.backend.modules.event.model.RegistrationStatus;
 import com.chama.backend.modules.event.repository.EventRegistrationRepository;
 import com.chama.backend.modules.event.repository.EventRepository;
 import com.chama.backend.modules.user.model.StudentProfile;
@@ -220,7 +221,7 @@ class UserProfileIntegrationTest {
 				.andExpect(jsonPath("$.profile.password_hash").doesNotExist());
 	}
 
-	/** Regressão LGPD Art. 14 & 18: DELETE /users/me anonimiza User, birth_date em StudentProfile e revoga tokens. */
+	/** Regressão LGPD Art. 14 & 18: DELETE /users/me anonimiza User, StudentProfile, cancela inscrições futuras e revoga tokens. */
 	@Test
 	void shouldAnonymizeAccountAndRevokeTokensOnDeleteMe() throws Exception {
 		RefreshToken token =
@@ -229,6 +230,37 @@ class UserProfileIntegrationTest {
 								student,
 								jwtTokenService.hashToken("token-ativo-" + UUID.randomUUID()),
 								Instant.now().plus(7, ChronoUnit.DAYS)));
+
+		User partner =
+				userRepository.saveAndFlush(
+						new User(
+								"Organizador",
+								"org-del-" + UUID.randomUUID() + "@chama.org",
+								"hash",
+								"Porto Alegre",
+								UserRole.PARTNER,
+								"2026-11",
+								Instant.now()));
+		Instant futureStart = Instant.now().plus(12, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+		Event futureEvent =
+				new Event(
+						partner,
+						"Oficina Futura",
+						"Vaga deve ser liberada na exclusão LGPD.",
+						EventCategory.WORKSHOP,
+						EventModality.ONLINE,
+						null,
+						null,
+						null,
+						"https://meet.example.org/oficina",
+						futureStart,
+						futureStart.plus(2, ChronoUnit.HOURS),
+						null,
+						10);
+		futureEvent.publish();
+		futureEvent = eventRepository.saveAndFlush(futureEvent);
+		EventRegistration futureRegistration =
+				registrationRepository.saveAndFlush(new EventRegistration(futureEvent, student, Instant.now()));
 
 		mockMvc
 				.perform(delete("/api/v1/users/me").header("Authorization", "Bearer " + studentToken))
@@ -247,6 +279,11 @@ class UserProfileIntegrationTest {
 		assertThat(anonymizedProfile.getBirthDate()).isEqualTo(LocalDate.of(1900, 1, 1));
 		assertThat(anonymizedProfile.getGuardianConsentAt()).isNull();
 		assertThat(anonymizedProfile.getNeighborhood()).isNull();
+
+		EventRegistration cancelledRegistration =
+				registrationRepository.findById(futureRegistration.getId()).orElseThrow();
+		assertThat(cancelledRegistration.getStatus()).isEqualTo(RegistrationStatus.CANCELLED);
+		assertThat(cancelledRegistration.getCancelledAt()).isNotNull();
 
 		RefreshToken revokedToken = refreshTokenRepository.findById(token.getId()).orElseThrow();
 		assertThat(revokedToken.getRevokedAt()).isNotNull();

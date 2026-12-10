@@ -83,9 +83,9 @@ public class PartnerCompanyController {
 				companyService.listPublicCompanies(industry, stateUf, city, query, page, pageSize));
 	}
 
-	/** Perfil privado da própria empresa parceira autenticada. */
+	/** Perfil privado da própria empresa parceira autenticada (exclusivo PARTNER). */
 	@GetMapping("/me")
-	@PreAuthorize("hasAnyRole('PARTNER', 'ADMIN')")
+	@PreAuthorize("hasRole('PARTNER')")
 	@Operation(
 			summary = "Consultar perfil da minha empresa",
 			description =
@@ -96,9 +96,9 @@ public class PartnerCompanyController {
 		return ResponseEntity.ok(companyService.getMyCompany(callerId));
 	}
 
-	/** Atualiza os dados editáveis da própria empresa parceira. */
+	/** Atualiza os dados editáveis da própria empresa parceira (exclusivo PARTNER). */
 	@PatchMapping("/me")
-	@PreAuthorize("hasAnyRole('PARTNER', 'ADMIN')")
+	@PreAuthorize("hasRole('PARTNER')")
 	@Operation(
 			summary = "Atualizar perfil da minha empresa",
 			description =
@@ -112,9 +112,9 @@ public class PartnerCompanyController {
 		return ResponseEntity.ok(companyService.updateMyCompany(callerId, request));
 	}
 
-	/** Exclui/anonimiza definitivamente o perfil e conta da empresa parceira (LGPD Art. 18). */
+	/** Exclui/anonimiza definitivamente o perfil e conta da empresa parceira (LGPD Art. 18, exclusivo PARTNER). */
 	@DeleteMapping("/me")
-	@PreAuthorize("hasAnyRole('PARTNER', 'ADMIN')")
+	@PreAuthorize("hasRole('PARTNER')")
 	@Operation(
 			summary = "Excluir e anonimizar minha empresa (LGPD Art. 18)",
 			description =

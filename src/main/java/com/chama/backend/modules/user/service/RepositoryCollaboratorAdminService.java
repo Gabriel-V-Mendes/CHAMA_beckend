@@ -10,6 +10,7 @@ import com.chama.backend.modules.auth.dto.AuthResponse;
 import com.chama.backend.modules.auth.dto.UserSummaryResponse;
 import com.chama.backend.modules.auth.model.RefreshToken;
 import com.chama.backend.modules.auth.repository.RefreshTokenRepository;
+import com.chama.backend.modules.content.repository.LegalDocumentRepository;
 import com.chama.backend.modules.user.dto.ActivateCollaboratorAdminRequest;
 import com.chama.backend.modules.user.dto.LinkCollaboratorUserRequest;
 import com.chama.backend.modules.user.dto.RepositoryCollaboratorResponse;
@@ -48,6 +49,7 @@ public class RepositoryCollaboratorAdminService {
 	private final RepositoryCollaboratorRepository collaboratorRepository;
 	private final UserRepository userRepository;
 	private final RefreshTokenRepository refreshTokenRepository;
+	private final LegalDocumentRepository legalDocumentRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenService jwtTokenService;
 	private final AppSecurityProperties securityProperties;
@@ -56,12 +58,14 @@ public class RepositoryCollaboratorAdminService {
 			RepositoryCollaboratorRepository collaboratorRepository,
 			UserRepository userRepository,
 			RefreshTokenRepository refreshTokenRepository,
+			LegalDocumentRepository legalDocumentRepository,
 			PasswordEncoder passwordEncoder,
 			JwtTokenService jwtTokenService,
 			AppSecurityProperties securityProperties) {
 		this.collaboratorRepository = collaboratorRepository;
 		this.userRepository = userRepository;
 		this.refreshTokenRepository = refreshTokenRepository;
+		this.legalDocumentRepository = legalDocumentRepository;
 		this.passwordEncoder = passwordEncoder;
 		this.jwtTokenService = jwtTokenService;
 		this.securityProperties = securityProperties;
@@ -75,6 +79,7 @@ public class RepositoryCollaboratorAdminService {
 	@Transactional
 	public AuthResponse activateCollaborator(ActivateCollaboratorAdminRequest request) {
 		verifyBootstrapToken(request.bootstrapToken());
+		validateCurrentTermsVersion(request.termsVersion());
 
 		RepositoryCollaborator collaborator =
 				collaboratorRepository
@@ -305,6 +310,22 @@ public class RepositoryCollaboratorAdminService {
 				linkedUserId != null,
 				linkedUserId,
 				collaborator.getActivatedAt());
+	}
+
+	/** Garante que a versão dos termos aceita na ativação corresponda ao documento legal vigente. */
+	private void validateCurrentTermsVersion(String requestedVersion) {
+		legalDocumentRepository
+				.findFirstByIsCurrentTrueOrderByPublishedAtDesc()
+				.ifPresent(
+						currentDoc -> {
+							if (!currentDoc.getVersion().equals(requestedVersion)) {
+								throw AppException.unprocessable(
+										"OUTDATED_TERMS_VERSION",
+										"A versão dos termos informada não corresponde à versão vigente ("
+												+ currentDoc.getVersion()
+												+ ").");
+							}
+						});
 	}
 
 	private byte[] sha256(String value) {

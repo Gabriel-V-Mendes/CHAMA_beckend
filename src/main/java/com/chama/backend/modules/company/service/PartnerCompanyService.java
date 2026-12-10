@@ -156,6 +156,11 @@ public class PartnerCompanyService {
 				throw AppException.conflict(
 						"CNPJ_ALREADY_EXISTS", "Já existe uma empresa cadastrada com este CNPJ.");
 			}
+			if (DatabaseConstraintUtils.isUniqueViolation(ex, "uk_partner_companies_slug")) {
+				throw AppException.conflict(
+						"COMPANY_SLUG_CONFLICT",
+						"Conflito temporário ao gerar identificador único da empresa. Tente novamente.");
+			}
 			throw ex;
 		}
 
@@ -376,7 +381,7 @@ public class PartnerCompanyService {
 						.filter(u -> u.isActive() && u.getDeletedAt() == null)
 						.orElseThrow(
 								() -> AppException.unauthorized("INVALID_TOKEN", "Conta inativa ou indisponível."));
-		if (caller.getRole() != UserRole.PARTNER && caller.getRole() != UserRole.ADMIN) {
+		if (caller.getRole() != UserRole.PARTNER) {
 			throw AppException.forbidden(
 					"FORBIDDEN", "Apenas contas de empresas parceiras podem acessar este recurso.");
 		}

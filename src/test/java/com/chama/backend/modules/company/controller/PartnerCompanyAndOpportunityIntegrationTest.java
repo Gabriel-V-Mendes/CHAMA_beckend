@@ -473,6 +473,16 @@ class PartnerCompanyAndOpportunityIntegrationTest {
 				.andExpect(status().isForbidden())
 				.andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
 
+		// ADMIN tentando acessar /api/v1/partner-companies/me -> 403 FORBIDDEN (exclusivo PARTNER)
+		mockMvc
+				.perform(get("/api/v1/partner-companies/me").header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+		mockMvc
+				.perform(delete("/api/v1/partner-companies/me").header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+
 		// Empresa parceira cria a oportunidade e ADMIN consegue moderar/listar/editar/remover
 		String regResp =
 				mockMvc
@@ -491,6 +501,7 @@ class PartnerCompanyAndOpportunityIntegrationTest {
 						.getResponse()
 						.getContentAsString();
 		String partnerToken = JsonPath.read(regResp, "$.access_token");
+		String companyId = JsonPath.read(regResp, "$.company.id");
 
 		String oppResp =
 				mockMvc
@@ -516,6 +527,23 @@ class PartnerCompanyAndOpportunityIntegrationTest {
 						delete("/api/v1/opportunities/" + oppId)
 								.header("Authorization", "Bearer " + adminToken))
 				.andExpect(status().isNoContent());
+
+		// Empresa suspensa pelo ADMIN fica impedida de criar novas oportunidades (403 COMPANY_NOT_APPROVED)
+		mockMvc
+				.perform(
+						post("/api/v1/partner-companies/" + companyId + "/suspend")
+								.header("Authorization", "Bearer " + adminToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.verification_status").value("suspended"));
+
+		mockMvc
+				.perform(
+						post("/api/v1/opportunities")
+								.header("Authorization", "Bearer " + partnerToken)
+								.contentType(MediaType.APPLICATION_JSON)
+								.content(oppPayload))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.error.code").value("COMPANY_NOT_APPROVED"));
 	}
 
 	/**
