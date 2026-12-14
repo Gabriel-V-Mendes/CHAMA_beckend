@@ -101,7 +101,7 @@ public record AppSecurityProperties(
 	@AssertTrue(message = "FRONTEND_URL / CORS_ALLOWED_ORIGINS deve listar origens explícitas e nunca usar '*'")
 	public boolean isCorsExplicitOriginsOnly() {
 		return corsAllowedOrigins != null
-				&& corsAllowedOrigins.stream().noneMatch(origin -> origin != null && "*".equals(origin.trim()));
+				&& corsAllowedOrigins.stream().noneMatch(origin -> origin != null && origin.contains("*"));
 	}
 
 	/**

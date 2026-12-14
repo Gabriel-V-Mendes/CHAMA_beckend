@@ -16,7 +16,7 @@ NEXT_PUBLIC_API_URL=http://localhost:8080
 VITE_API_URL=http://localhost:8080
 ```
 
-> **CORS:** O back-end aceita apenas origens explícitas em `CORS_ALLOWED_ORIGINS` (no perfil `dev`: `http://localhost:3000`, `http://localhost:5173` e `https://chama-project-front-end.vercel.app`) e define `allowCredentials = false`.  
+> **CORS:** O back-end aceita apenas origens explícitas em `FRONTEND_URL` (fallback legado: `CORS_ALLOWED_ORIGINS`; no perfil `dev`: `http://localhost:3000`, `http://localhost:5173` e `https://projeto-chama.vercel.app`) e define `allowCredentials = false`.  
 > No `fetch`, **não** use `credentials: "include"` — a autenticação é 100% stateless via header `Authorization: Bearer <access_token>`.
 
 ### Regras Inegociáveis de Contrato

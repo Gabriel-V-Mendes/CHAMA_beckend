@@ -1,12 +1,16 @@
 package com.chama.backend.core.config;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.startsWith;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,7 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @ActiveProfiles("test")
 @TestPropertySource(
 		properties = {
-			"FRONTEND_URL=https://chama.example.com/, http://localhost:5173"
+			"FRONTEND_URL=https://projeto-chama.vercel.app/, http://localhost:5173"
 		})
 class OpenApiDocumentationIntegrationTest {
 
@@ -82,13 +86,22 @@ class OpenApiDocumentationIntegrationTest {
 				.andExpect(status().isOk())
 				.andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"));
 
-		mockMvc
-				.perform(
-						options("/api/v1/events")
-								.header("Origin", "https://chama.example.com")
-								.header("Access-Control-Request-Method", "GET"))
-				.andExpect(status().isOk())
-				.andExpect(header().string("Access-Control-Allow-Origin", "https://chama.example.com"));
+		for (String method : List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")) {
+			mockMvc
+					.perform(
+							options("/api/v1/events")
+									.header("Origin", "https://projeto-chama.vercel.app")
+									.header("Access-Control-Request-Method", method)
+									.header("Access-Control-Request-Headers", "Authorization, Content-Type"))
+					.andExpect(status().isOk())
+					.andExpect(
+							header().string("Access-Control-Allow-Origin", "https://projeto-chama.vercel.app"))
+					.andExpect(header().string("Access-Control-Allow-Methods", containsString(method)))
+					.andExpect(
+							header().string("Access-Control-Allow-Headers", containsString("Authorization")))
+					.andExpect(
+							header().string("Access-Control-Allow-Headers", containsString("Content-Type")));
+		}
 
 		mockMvc
 				.perform(
@@ -97,5 +110,49 @@ class OpenApiDocumentationIntegrationTest {
 								.header("Access-Control-Request-Method", "GET"))
 				.andExpect(status().isForbidden())
 				.andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+	}
+
+	@Test
+	void shouldRejectWildcardOriginsInCorsConfiguration() {
+		AppSecurityProperties wildcardExact =
+				new AppSecurityProperties(
+						"jwt-secret-test-value-with-at-least-32-chars",
+						"enc-secret-test-value-with-at-least-32-chars",
+						"pep-secret-test-value-with-at-least-32-chars",
+						"chama-backend",
+						900,
+						604800,
+						12,
+						List.of("*"),
+						10,
+						"");
+		AppSecurityProperties wildcardSubdomain =
+				new AppSecurityProperties(
+						"jwt-secret-test-value-with-at-least-32-chars",
+						"enc-secret-test-value-with-at-least-32-chars",
+						"pep-secret-test-value-with-at-least-32-chars",
+						"chama-backend",
+						900,
+						604800,
+						12,
+						List.of("https://*.vercel.app"),
+						10,
+						"");
+		AppSecurityProperties explicitOrigin =
+				new AppSecurityProperties(
+						"jwt-secret-test-value-with-at-least-32-chars",
+						"enc-secret-test-value-with-at-least-32-chars",
+						"pep-secret-test-value-with-at-least-32-chars",
+						"chama-backend",
+						900,
+						604800,
+						12,
+						List.of("https://projeto-chama.vercel.app"),
+						10,
+						"");
+
+		assertFalse(wildcardExact.isCorsExplicitOriginsOnly());
+		assertFalse(wildcardSubdomain.isCorsExplicitOriginsOnly());
+		assertTrue(explicitOrigin.isCorsExplicitOriginsOnly());
 	}
 }
