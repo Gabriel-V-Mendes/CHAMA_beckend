@@ -1,7 +1,7 @@
 # ==============================================================================
 # Stage 1: Build da aplicação com Maven Wrapper e JDK 25
 # ==============================================================================
-FROM eclipse-temurin:25-jdk AS builder
+FROM eclipse-temurin:25-jdk-alpine AS builder
 
 WORKDIR /workspace
 
@@ -16,27 +16,27 @@ RUN ./mvnw package -DskipTests -B \
     && cp target/chama-backend-*.jar /workspace/app.jar
 
 # ==============================================================================
-# Stage 2: Runtime mínimo com JRE 25, JAR somente leitura e usuário não-root (OWASP)
+# Stage 2: Runtime Alpine mínimo com JRE 25, JAVA_OPTS e usuário não-root (OWASP)
 # ==============================================================================
-FROM eclipse-temurin:25-jre AS runtime
+FROM eclipse-temurin:25-jre-alpine AS runtime
 
 WORKDIR /app
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/* \
-    && groupadd --system chama \
-    && useradd --system --gid chama --home-dir /app --shell /sbin/nologin chama
+RUN addgroup -g 10001 -S chama \
+    && adduser -u 10001 -S -G chama -h /app -s /sbin/nologin chama
 
 # JAR pertence a root:chama com permissão 440 (usuário runtime não pode sobrescrever o binário)
-COPY --from=builder --chown=root:chama /workspace/app.jar /app/app.jar
+COPY --from=builder --chown=root:10001 /workspace/app.jar /app/app.jar
 RUN chmod 440 /app/app.jar
 
-USER chama
+USER 10001:10001
 
 EXPOSE 8080
 
-HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
-    CMD sh -c 'curl -fsS "http://localhost:${SERVER_PORT:-8080}/health/live"' || exit 1
+# Limite de heap para containers com pouca RAM (512MB-1GB), sobrescrevível via -e JAVA_OPTS=...
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0"
 
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
+    CMD ["sh", "-c", "wget -q -O /dev/null \"http://127.0.0.1:${SERVER_PORT:-8080}/health/live\" || exit 1"]
+
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

@@ -3,22 +3,30 @@
 # Impede vazamento de segredos (.env, chaves privadas), histórico Git e arquivos
 # de documentação/IDE para dentro das camadas da imagem de produção.
 # ==============================================================================
-.git
-.github
+.git/
+.github/
 .gitignore
-.antigravity
+.antigravity/
 .antigravityrules
 .gitleaks.toml
 .env
 .env.*
-.idea
-.vscode
+.idea/
+.vscode/
+.settings/
+.project
+.classpath
+*.iml
+*.swp
+*.swo
+.DS_Store
 Dockerfile
 docker-compose.yml
 mvnw.cmd
-target
-docs
-scripts
+target/
+build/
+docs/
+scripts/
 *.log
 *.pem
 *.key
