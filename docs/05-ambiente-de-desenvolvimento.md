@@ -2,6 +2,11 @@
 
 Guia prático para configurar sua máquina, rodar a aplicação localmente, executar testes e evoluir módulos e banco de dados.
 
+| Ambiente | Base URL da API | Swagger UI | Healthcheck |
+| :--- | :--- | :--- | :--- |
+| **Local (`dev`)** | `http://localhost:8080` | `http://localhost:8080/swagger-ui/index.html` | `http://localhost:8080/health/ready` |
+| **Produção (Railway)** | `https://projeto-chama.up.railway.app` | `https://projeto-chama.up.railway.app/swagger-ui/index.html` | `https://projeto-chama.up.railway.app/health/ready` |
+
 ---
 
 ## 1. Pré-requisitos
@@ -86,7 +91,7 @@ docker compose up -d postgres
 3. Confirme que subiu corretamente:
    - Liveness: `curl http://localhost:8080/health/live`
    - Readiness (testa conexão real no PostgreSQL): `curl http://localhost:8080/health/ready`
-   - Swagger UI / OpenAPI (habilitado apenas no perfil `dev`): `http://localhost:8080/swagger-ui.html` e `http://localhost:8080/v3/api-docs`
+   - Swagger UI / OpenAPI: `http://localhost:8080/swagger-ui/index.html` e `http://localhost:8080/v3/api-docs`
 
 ---
 

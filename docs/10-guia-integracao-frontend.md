@@ -7,16 +7,20 @@ Guia prático para conectar o aplicativo front-end (React / Next.js / Vite + Typ
 ## 1. Ambiente, Base URL e Regras de Ouro do Contrato
 
 ### URLs e Variável de Ambiente no Front-End
-Configure a URL base via variável de ambiente no front-end (nunca hardcoded):
+Configure a URL base via variável de ambiente no front-end (nunca hardcoded, sem `/` no final e sem `/api/v1`):
 ```env
-# Next.js
-NEXT_PUBLIC_API_URL=http://localhost:8080
+# Vite (Produção na Vercel — https://projeto-chama.vercel.app)
+VITE_API_URL=https://projeto-chama.up.railway.app
 
-# Vite
+# Vite (Desenvolvimento local)
 VITE_API_URL=http://localhost:8080
+
+# Next.js (alternativa)
+NEXT_PUBLIC_API_URL=https://projeto-chama.up.railway.app
 ```
 
-> **CORS:** O back-end aceita apenas origens explícitas em `FRONTEND_URL` (fallback legado: `CORS_ALLOWED_ORIGINS`; no perfil `dev`: `http://localhost:3000`, `http://localhost:5173` e `https://projeto-chama.vercel.app`) e define `allowCredentials = false`.  
+> **Swagger UI de produção:** `https://projeto-chama.up.railway.app/swagger-ui/index.html` (OpenAPI JSON em `/v3/api-docs`).  
+> **CORS:** O back-end aceita apenas origens explícitas em `FRONTEND_URL` (em produção: `https://projeto-chama.vercel.app`; no perfil `dev`: `http://localhost:3000`, `http://localhost:5173` e `https://projeto-chama.vercel.app`) e define `allowCredentials = false`.  
 > No `fetch`, **não** use `credentials: "include"` — a autenticação é 100% stateless via header `Authorization: Bearer <access_token>`.
 
 ### Regras Inegociáveis de Contrato

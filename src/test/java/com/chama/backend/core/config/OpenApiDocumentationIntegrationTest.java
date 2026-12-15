@@ -71,9 +71,9 @@ class OpenApiDocumentationIntegrationTest {
 				.perform(
 						get("/v3/api-docs")
 								.header("X-Forwarded-Proto", "https")
-								.header("X-Forwarded-Host", "api.chama.example.com"))
+								.header("X-Forwarded-Host", "projeto-chama.up.railway.app"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.servers[0].url").value("https://api.chama.example.com"));
+				.andExpect(jsonPath("$.servers[0].url").value("https://projeto-chama.up.railway.app"));
 	}
 
 	@Test
