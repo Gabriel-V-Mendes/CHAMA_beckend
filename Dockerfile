@@ -22,7 +22,8 @@ FROM eclipse-temurin:25-jre-alpine AS runtime
 
 WORKDIR /app
 
-RUN addgroup -g 10001 -S chama \
+RUN apk upgrade --no-cache \
+    && addgroup -g 10001 -S chama \
     && adduser -u 10001 -S -G chama -h /app -s /sbin/nologin chama
 
 # JAR pertence a root:chama com permissão 440 (usuário runtime não pode sobrescrever o binário)
