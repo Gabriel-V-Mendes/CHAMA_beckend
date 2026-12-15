@@ -62,7 +62,7 @@
 			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
 		</dependency>
 
-		<!-- Documentação OpenAPI / Swagger UI (habilitada apenas em dev; suporta @Operation/@Tag) -->
+		<!-- Documentação OpenAPI / Swagger UI (controlável via SPRINGDOC_*; suporta @Operation/@Tag) -->
 		<!-- Sugestão de revisão (@akaMaverick, PR #4): uso de @Operation com summary e description -->
 		<dependency>
 			<groupId>org.springdoc</groupId>

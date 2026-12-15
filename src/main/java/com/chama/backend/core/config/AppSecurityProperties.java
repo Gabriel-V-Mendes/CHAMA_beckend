@@ -97,7 +97,7 @@ public record AppSecurityProperties(
 		return hasAtLeast32UsefulBytes(collaboratorBootstrapToken);
 	}
 
-	/** Garante conformidade com Spec 04: CORS nunca deve liberar curinga '*'. */
+	/** Garante conformidade com Spec 04: CORS nunca deve aceitar curinga '*' (exato ou parcial). */
 	@AssertTrue(message = "FRONTEND_URL / CORS_ALLOWED_ORIGINS deve listar origens explícitas e nunca usar '*'")
 	public boolean isCorsExplicitOriginsOnly() {
 		return corsAllowedOrigins != null

@@ -90,6 +90,14 @@ Na auditoria completa pós-expansão (`company`, `contact`, `content`, `quiz` e 
 | **ALTA** | `scripts/setup-postgres-security.sh` atualizado para V1–V9 removendo PII (`email`, `full_name`, `bio`) do MCP, eliminando senhas em CLI (`psql -v`), devolvendo `chown` do `.env.mcp`; `docker-compose.yml` separa superuser de `chama_app` (`NOSUPERUSER`) e adiciona `read_only`. | `scripts/setup-postgres-security.sh`, `scripts/postgres-init-app-role.sh`, `docker-compose.yml`, `application.properties` |
 | **MÉDIA** | Exportação portátil LGPD (`GET /api/v1/users/me/export`), rotina agendada de expurgo de `refresh_tokens`, validação de `terms_version` vigente, correção de duplo `INNER JOIN` e `expiresAt` em `PartnerOpportunityService`, escape de wildcards `LIKE`, comentários PT-BR em 100% dos arquivos e sincronização da documentação/diagramas/rollbacks. | `UserProfileService`, `RefreshTokenCleanupJob`, `PartnerOpportunityService`, `PartnerCompanyService`, `docs/*` |
 
+### 4.1 Hardening de Deploy em Produção (Railway × Vercel, Docker Alpine e CORS)
+
+Para a publicação oficial em **`https://projeto-chama.up.railway.app`** integrada ao front-end **`https://projeto-chama.vercel.app`**, foram aplicadas e validadas as seguintes melhorias:
+- **Externalização de ambiente e proxy reverso HTTPS (`61e4bb9`):** suporte nativo às variáveis padrão `SPRING_DATASOURCE_*`, `FRONTEND_URL`, `SPRINGDOC_*` e `server.forward-headers-strategy=framework`, garantindo que o OpenAPI `/v3/api-docs` e o Swagger UI exponham a URL `https://projeto-chama.up.railway.app` corretamente atrás do proxy TLS do Railway.
+- **Container multi-stage Alpine com baixa pegada de RAM (`16667e8`):** migração do `Dockerfile` para `eclipse-temurin:25-jdk-alpine` → `eclipse-temurin:25-jre-alpine`, usuário numérico `10001:10001`, `ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0"` (validado em 272 MiB sob limite de 512 MiB), healthcheck nativo com `wget` e ampliação do `.dockerignore`.
+- **Fechamento de CORS e bloqueio de wildcard (`6d83c56`):** atualização dos defaults para `https://projeto-chama.vercel.app`, normalização de barras finais em `AppSecurityProperties.normalizedCorsAllowedOrigins()`, reforço de `isCorsExplicitOriginsOnly()` para rejeitar qualquer origem contendo `*` (ex.: `*` ou `https://*.vercel.app`) e validação ao vivo via `curl` nos 6 métodos (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`) com bloqueio `403` de origens externas.
+- **Zero CVEs `HIGH`/`CRITICAL` na imagem final (`88bb664`):** adição de `apk upgrade --no-cache` no estágio `runtime` do `Dockerfile` para corrigir 9 alertas `HIGH` do Trivy em pacotes base do Alpine (`busybox` e `openssl`), deixando o CI `CI & DevSecOps` 100% verde.
+
 ---
 
 ## 5. Backlog Técnico de Próxima Fase

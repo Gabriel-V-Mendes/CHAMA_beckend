@@ -29,7 +29,7 @@ Dispara automaticamente em `push` e `pull_request` nas branches `main` e `develo
    - **ShellCheck** sobre todos os scripts em `scripts/*.sh`.
    - **Gitleaks** (com [`.gitleaks.toml`](../.gitleaks.toml)) para detectar vazamento de senhas, tokens e chaves em commits.
    - **Trivy** (`vuln,misconfig`) sobre `pom.xml`, `Dockerfile` e `docker-compose.yml`, falhando em vulnerabilidades `HIGH`/`CRITICAL` corrigíveis.
-3. **`docker-build`** *(depende de `build-and-test`)*: valida `docker compose config -q`, executa `docker build` da imagem multi-stage e roda **Trivy image scan** na imagem construída.
+3. **`docker-build`** *(depende de `build-and-test`)*: valida `docker compose config -q`, executa `docker build` da imagem multi-stage Alpine (com `apk upgrade --no-cache` no estágio `runtime`) e roda **Trivy image scan** na imagem construída (`exit-code: 1` em `HIGH`/`CRITICAL` corrigíveis).
 
 ### Governança Adicional (`.github/` e raiz)
 - [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md) — Checklist obrigatório de Spec-First, LGPD, OWASP, Flyway/rollback e testes.
@@ -55,10 +55,11 @@ E rodar a validação completa antes de abrir PR:
 O [`application.properties`](../src/main/resources/application.properties) **nunca armazena senhas reais**. Ele importa automaticamente o arquivo local `.env` (ignorado pelo `.gitignore` e protegido com `chmod 600`) via:
 ```properties
 spring.config.import=optional:file:.env[.properties]
-spring.datasource.url=${DB_URL:jdbc:postgresql://localhost:5432/postgres}
-spring.datasource.username=${DB_USERNAME:chama_app}
-spring.datasource.password=${DB_PASSWORD}
+spring.datasource.url=${SPRING_DATASOURCE_URL:${DB_URL:jdbc:postgresql://localhost:5432/postgres}}
+spring.datasource.username=${SPRING_DATASOURCE_USERNAME:${DB_USERNAME:chama_app}}
+spring.datasource.password=${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:chama_dev_local_2026}}
 ```
+*(Em produção no Railway/Render, injete `SPRING_DATASOURCE_URL` com `?sslmode=require`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `FRONTEND_URL` e as 3 chaves criptográficas distintas pelo painel de segredos — nunca use os defaults de desenvolvimento local.)*
 1. Copie [`.env.example`](../.env.example) para `.env` e preencha suas credenciais locais.
 2. Proteja o arquivo: `chmod 600 .env`.
 3. Provisione a role da aplicação (sem `SUPERUSER`) e a role MCP:

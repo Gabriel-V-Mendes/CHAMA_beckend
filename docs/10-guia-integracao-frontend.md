@@ -58,9 +58,10 @@ NEXT_PUBLIC_API_URL=https://projeto-chama.up.railway.app
 > Por isso, o cliente HTTP abaixo usa uma **promessa única compartilhada (`refreshInFlight`)** para serializar o refresh no navegador.
 
 ```ts
-// src/lib/apiClient.ts
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
+// src/lib/apiClient.ts (Vite + React — front-end oficial em https://projeto-chama.vercel.app)
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL ?? "http://localhost:8080"
+).replace(/\/+$/, "");
 
 export interface ApiFieldIssue {
   field: string;
@@ -203,7 +204,7 @@ export async function apiFetch<T>(
 
 ## 3. Mapa de Integração por Página do Front-End
 
-### 3.1. Autenticação, Cadastro de Estudante e LGPD Art. 14 (`/cadastro`, `/login`)
+### 3.1. Autenticação, Cadastro de Estudante e LGPD Art. 14 (`/cadastro`, `/entrar`)
 
 > [!WARNING]
 > **Importante:** `POST /api/v1/users` é **exclusivo para `ADMIN`**. Para autocadastro público no front-end use sempre:
@@ -318,7 +319,7 @@ Exiba o menu `/admin` apenas quando `user.role === "admin"`:
 | HTTP | `error.code` | Ação Recomendada no Front-End |
 | :--- | :--- | :--- |
 | `400` | `MALFORMED_REQUEST` / `INVALID_PARAMETER` | Erro de contrato/payload do front-end — verificar campos extras ou UUID inválido. |
-| `401` | `UNAUTHORIZED` / `INVALID_TOKEN` | Tentar refresh único; se falhar, limpar sessão e redirecionar para `/login`. |
+| `401` | `UNAUTHORIZED` / `INVALID_TOKEN` | Tentar refresh único; se falhar, limpar sessão e redirecionar para `/entrar`. |
 | `401` | `INVALID_CREDENTIALS` | Exibir mensagem genérica no formulário de login: *"E-mail ou senha inválidos."* |
 | `403` | `COMPANY_NOT_APPROVED` | Exibir banner no `/painel`: *"Sua empresa ainda aguarda aprovação da equipe CHAMA para publicar."* |
 | `403` | `FORBIDDEN` | Exibir tela de acesso restrito (usuário sem papel necessário). |

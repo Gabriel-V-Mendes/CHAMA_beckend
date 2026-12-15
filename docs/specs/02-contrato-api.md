@@ -168,9 +168,11 @@ Nunca retornar stack traces ou mensagens cruas de banco de dados.
 ## 6. Healthchecks
 - `GET /health/live` — Verifica se o processo está de pé.
 - `GET /health/ready` — Verifica conectividade com banco de dados e dependências críticas.
+- `GET /actuator/health` — Probe Actuator com detalhes ocultos (`show-details=never`).
 - `GET /api/health` — Endpoint legado mantido por retrocompatibilidade.
 
 ## 7. Documentação Interativa (OpenAPI 3 / Swagger UI)
 - Todos os controllers REST são documentados com `@Tag`, `@Operation(summary, description)` e `@SecurityRequirement` (SpringDoc OpenAPI 3).
-- **Fail-closed em produção:** `springdoc.api-docs.enabled=false` e `springdoc.swagger-ui.enabled=false` em `application.properties` (cadeia HTTP dedicada sequer é registrada).
-- **Ambiente `dev` (`application-dev.properties`):** expõe `GET /v3/api-docs` e `GET /swagger-ui.html` (apenas `GET`, com headers de segurança e CSP isolada).
+- **Controle por ambiente (`SPRINGDOC_*`):** controlada via `SPRINGDOC_API_DOCS_ENABLED` e `SPRINGDOC_SWAGGER_UI_ENABLED` (padrão `true`; defina como `false` para desabilitar a cadeia HTTP dedicada em modo *fail-closed*).
+- **Proxy reverso HTTPS:** `server.forward-headers-strategy=framework` garante que `/v3/api-docs` e `/swagger-ui/index.html` respeitem `X-Forwarded-Proto`/`X-Forwarded-Host` em produção (ex.: `https://projeto-chama.up.railway.app/swagger-ui/index.html`).
+- **Segurança da cadeia OpenAPI (`@Order(1)`):** libera apenas `GET` e `HEAD` em `/v3/api-docs/**`, `/swagger-ui.html` e `/swagger-ui/**`, com headers OWASP e CSP dedicada.

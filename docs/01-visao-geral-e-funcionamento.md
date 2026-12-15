@@ -13,12 +13,13 @@ O repositório **`CHAMA_beckend`** é a API REST central da plataforma. Ele entr
 | :--- | :--- | :--- |
 | Linguagem | Java | **25** (Records imutáveis, tipagem forte) |
 | Framework Web & DI | Spring Boot | **4.2.0** (`webmvc`, `validation`, `actuator`) |
-| Documentação API | SpringDoc OpenAPI 3 | **3.2.1** (`OpenApiConfig`, ativo apenas em `dev`) |
+| Documentação API | SpringDoc OpenAPI 3 | **3.2.1** (`OpenApiConfig`, controlável via `SPRINGDOC_*` com suporte a proxy HTTPS) |
 | Segurança | Spring Security + OAuth2 Resource Server | **7.2.0** (JWT HS256 + BCrypt custo >= 12 + AES-256-GCM/HMAC-SHA256) |
 | Persistência | Spring Data JPA (Hibernate) | `ddl-auto=validate`, `open-in-view=false` |
 | Migrações de Banco | Flyway | Versionamento SQL automático no startup |
 | Banco de Dados | PostgreSQL | **16+ / 18** (H2 em modo PostgreSQL nos testes) |
-| Build & Testes | Maven Wrapper (`./mvnw`) | JUnit 5, Mockito, MockMvc |
+| Build & Testes | Maven Wrapper (`./mvnw`, Maven `3.10.3`) | JUnit 5, Mockito, MockMvc (139 testes automatizados) |
+| Container & Deploy | Docker multi-stage Alpine + Railway | `eclipse-temurin:25-jre-alpine` (`apk upgrade`, `JAVA_OPTS` 75% RAM) em `https://projeto-chama.up.railway.app` |
 
 ---
 

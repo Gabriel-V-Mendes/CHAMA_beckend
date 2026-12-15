@@ -8,6 +8,10 @@ CHAMA backend: official REST API connecting youth from public schools/underserve
 opportunities. Java 25 + Spring Boot 4.2.0 + PostgreSQL, modular monolith, with strict OWASP API Top 10
 controls and LGPD (Brazilian data-protection law) compliance since the system handles minors' data.
 
+- **Production API (Railway):** `https://projeto-chama.up.railway.app` (Swagger UI: `/swagger-ui/index.html`, OpenAPI JSON: `/v3/api-docs`, Readiness: `/health/ready`)
+- **Production Frontend (Vercel):** `https://projeto-chama.vercel.app` (Vite + React, reads `VITE_API_URL`)
+- **Container image:** Multi-stage Alpine `Dockerfile` (`eclipse-temurin:25-jdk-alpine` → `25-jre-alpine`, `apk upgrade --no-cache`, non-root `10001:10001`, `JAVA_OPTS="-XX:MaxRAMPercentage=75.0"`), CORS configured via `FRONTEND_URL` (no `*` wildcards), HTTPS proxy headers handled via `server.forward-headers-strategy=framework`.
+
 ## Commands
 
 ```bash

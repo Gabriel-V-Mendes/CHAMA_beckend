@@ -26,7 +26,7 @@ RUN apk upgrade --no-cache \
     && addgroup -g 10001 -S chama \
     && adduser -u 10001 -S -G chama -h /app -s /sbin/nologin chama
 
-# JAR pertence a root:chama com permissão 440 (usuário runtime não pode sobrescrever o binário)
+# JAR pertence a root:chama (GID 10001) com permissão 440 (usuário runtime não pode sobrescrever o binário)
 COPY --from=builder --chown=root:10001 /workspace/app.jar /app/app.jar
 RUN chmod 440 /app/app.jar
 
