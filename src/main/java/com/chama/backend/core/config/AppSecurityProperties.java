@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.stream.Stream;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -41,6 +42,8 @@ public record AppSecurityProperties(
 
 		@NotEmpty
 		List<@NotBlank(message = "Origem CORS não pode ser vazia") String> corsAllowedOrigins,
+
+		List<String> corsAdditionalAllowedOrigins,
 
 		@Positive
 		int authRateLimitPerMinute,
@@ -100,19 +103,26 @@ public record AppSecurityProperties(
 	/** Garante conformidade com Spec 04: CORS nunca deve aceitar curinga '*' (exato ou parcial). */
 	@AssertTrue(message = "FRONTEND_URL / CORS_ALLOWED_ORIGINS deve listar origens explícitas e nunca usar '*'")
 	public boolean isCorsExplicitOriginsOnly() {
-		return corsAllowedOrigins != null
-				&& corsAllowedOrigins.stream().noneMatch(origin -> origin != null && origin.contains("*"));
+		boolean primaryValid =
+				corsAllowedOrigins != null
+						&& corsAllowedOrigins.stream().noneMatch(origin -> origin != null && origin.contains("*"));
+		boolean additionalValid =
+				corsAdditionalAllowedOrigins == null
+						|| corsAdditionalAllowedOrigins.stream()
+								.noneMatch(origin -> origin != null && origin.contains("*"));
+		return primaryValid && additionalValid;
 	}
 
 	/**
-	 * Normaliza as origens CORS (remove espaços e barras finais excedentes, evitando mismatch com o
-	 * header Origin enviado pelos navegadores).
+	 * Une e normaliza as origens CORS de FRONTEND_URL e CORS_ALLOWED_ORIGINS (remove espaços,
+	 * entradas vazias, duplicatas e barras finais excedentes, evitando mismatch com o header Origin).
 	 */
 	public List<String> normalizedCorsAllowedOrigins() {
-		if (corsAllowedOrigins == null) {
-			return List.of();
-		}
-		return corsAllowedOrigins.stream()
+		return Stream.concat(
+						corsAllowedOrigins != null ? corsAllowedOrigins.stream() : Stream.empty(),
+						corsAdditionalAllowedOrigins != null
+								? corsAdditionalAllowedOrigins.stream()
+								: Stream.empty())
 				.filter(origin -> origin != null && !origin.isBlank())
 				.map(origin -> origin.trim().replaceAll("/+$", ""))
 				.filter(origin -> !origin.isBlank())

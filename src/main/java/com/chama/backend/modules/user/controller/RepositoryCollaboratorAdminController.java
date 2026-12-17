@@ -85,8 +85,8 @@ public class RepositoryCollaboratorAdminController {
 	@Operation(
 			summary = "Vincular e promover conta de colaborador oficial (ADMIN)",
 			description =
-					"Vincula uma conta já cadastrada a um colaborador da allowlist ainda não ativado, "
-							+ "promovendo-a a ADMIN e revogando refresh tokens anteriores.",
+					"Vincula uma conta já cadastrada (por user_id ou email) a um colaborador da allowlist "
+							+ "ainda não ativado, promovendo-a a ADMIN e revogando refresh tokens anteriores.",
 			security = @SecurityRequirement(name = OpenApiConfig.BEARER_AUTH_SCHEME))
 	public ResponseEntity<RepositoryCollaboratorResponse> linkExistingUser(
 			@PathVariable("githubUsername") String githubUsername,

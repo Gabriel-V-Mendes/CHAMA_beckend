@@ -471,6 +471,104 @@ class RepositoryCollaboratorAdminIntegrationTest {
 	}
 
 	/**
+	 * Permite vincular e promover uma conta existente de colaborador oficial informando apenas o
+	 * e-mail (case-insensitive), rejeitando payloads ambíguos, vazios ou inválidos com 422.
+	 */
+	@Test
+	void shouldLinkAndPromoteExistingAccountByEmailAndValidateTargetPayload() throws Exception {
+		String activationJson =
+				mockMvc
+						.perform(
+								post("/api/v1/admin/collaborators/activate")
+										.contentType(MediaType.APPLICATION_JSON)
+										.content(
+												"""
+												{
+												  "github_username": "Gabriel-V-Mendes",
+												  "email": "gabriel.email.link@chama.org",
+												  "password": "CollabAdmin#2026!Strong",
+												  "terms_version": "2026-11",
+												  "bootstrap_token": "%s"
+												}
+												"""
+														.formatted(TEST_BOOTSTRAP_TOKEN)))
+						.andExpect(status().isCreated())
+						.andReturn()
+						.getResponse()
+						.getContentAsString();
+		String ownerAdminToken = JsonPath.read(activationJson, "$.access_token");
+
+		User reisAccount =
+				userRepository.saveAndFlush(
+						new User(
+								"Reis",
+								"galmreis.test@chama.org",
+								"$2a$12$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ01234",
+								null,
+								"Recife",
+								"PE",
+								UserRole.STUDENT));
+
+		// Payload vazio deve falhar com 422 VALIDATION_ERROR
+		mockMvc
+				.perform(
+						post("/api/v1/admin/collaborators/Galmreis/link-user")
+								.header("Authorization", "Bearer " + ownerAdminToken)
+								.contentType(MediaType.APPLICATION_JSON)
+								.content("{}"))
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+		// Payload ambíguo (user_id + email simultâneos) deve falhar com 422 VALIDATION_ERROR
+		mockMvc
+				.perform(
+						post("/api/v1/admin/collaborators/Galmreis/link-user")
+								.header("Authorization", "Bearer " + ownerAdminToken)
+								.contentType(MediaType.APPLICATION_JSON)
+								.content(
+										"""
+										{ "user_id": "%s", "email": "galmreis.test@chama.org" }
+										"""
+												.formatted(reisAccount.getId())))
+				.andExpect(status().isUnprocessableContent())
+				.andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+		// E-mail inexistente deve retornar 404 USER_NOT_FOUND
+		mockMvc
+				.perform(
+						post("/api/v1/admin/collaborators/Galmreis/link-user")
+								.header("Authorization", "Bearer " + ownerAdminToken)
+								.contentType(MediaType.APPLICATION_JSON)
+								.content(
+										"""
+										{ "email": "inexistente@chama.org" }
+										"""))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.error.code").value("USER_NOT_FOUND"));
+
+		// Vínculo por e-mail (com espaços e maiúsculas) promove corretamente para ADMIN
+		mockMvc
+				.perform(
+						post("/api/v1/admin/collaborators/Galmreis/link-user")
+								.header("Authorization", "Bearer " + ownerAdminToken)
+								.contentType(MediaType.APPLICATION_JSON)
+								.content(
+										"""
+										{ "email": "  GALMREIS.TEST@CHAMA.ORG  " }
+										"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.github_username").value("Galmreis"))
+				.andExpect(jsonPath("$.activated").value(true))
+				.andExpect(jsonPath("$.linked_user_id").value(reisAccount.getId().toString()));
+
+		User promoted = userRepository.findById(reisAccount.getId()).orElseThrow();
+		assertThat(promoted.getRole()).isEqualTo(UserRole.ADMIN);
+		assertThat(promoted.isRepoCollaborator()).isTrue();
+		assertThat(promoted.getGithubUserId()).isEqualTo(89349692L);
+		assertThat(promoted.getGithubUsername()).isEqualTo("Galmreis");
+	}
+
+	/**
 	 * Constraints do banco impedem que um usuário fora da allowlist receba is_repo_collaborator =
 	 * TRUE ou que um colaborador seja salvo sem role ADMIN.
 	 */

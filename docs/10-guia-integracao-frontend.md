@@ -20,7 +20,7 @@ NEXT_PUBLIC_API_URL=https://projeto-chama.up.railway.app
 ```
 
 > **Swagger UI de produção:** `https://projeto-chama.up.railway.app/swagger-ui/index.html` (OpenAPI JSON em `/v3/api-docs`).  
-> **CORS:** O back-end aceita apenas origens explícitas em `FRONTEND_URL` (em produção: `https://projeto-chama.vercel.app`; no perfil `dev`: `http://localhost:3000`, `http://localhost:5173` e `https://projeto-chama.vercel.app`) e define `allowCredentials = false`.  
+> **CORS:** O back-end aceita apenas origens explícitas resultantes da união entre `FRONTEND_URL` e `CORS_ALLOWED_ORIGINS` (em produção: `https://projeto-chama.vercel.app`; no perfil `dev`: `http://localhost:3000`, `http://localhost:5173` e `https://projeto-chama.vercel.app`) e define `allowCredentials = false`.  
 > No `fetch`, **não** use `credentials: "include"` — a autenticação é 100% stateless via header `Authorization: Bearer <access_token>`.
 
 ### Regras Inegociáveis de Contrato
@@ -310,7 +310,7 @@ Exiba o menu `/admin` apenas quando `user.role === "admin"`:
 - **Triagem de contato:** `GET /api/v1/contact-messages?status=new&subject=`, `PATCH /api/v1/contact-messages/{id}/status` (`new|in_review|resolved|archived`).
 - **Gestão de usuários:** `GET /api/v1/users?role=`, `POST /api/v1/users` (cria `student`/`partner` institucional).
 - **Gestão de conteúdo:** `POST`/`DELETE` em `/api/v1/stories`, `/api/v1/partners`, `/api/v1/support-resources`, `/api/v1/faqs`.
-- **Colaboradores oficiais do repositório (V9):** `GET /api/v1/admin/collaborators`, `POST /api/v1/admin/collaborators/activate` (onboarding inicial com `bootstrap_token`), `POST /api/v1/admin/collaborators/{github_username}/link-user`.
+- **Colaboradores oficiais do repositório (V9):** `GET /api/v1/admin/collaborators`, `POST /api/v1/admin/collaborators/activate` (onboarding inicial com `bootstrap_token`), `POST /api/v1/admin/collaborators/{github_username}/link-user` (aceita `{ "user_id" }` ou `{ "email" }`).
 
 ---
 

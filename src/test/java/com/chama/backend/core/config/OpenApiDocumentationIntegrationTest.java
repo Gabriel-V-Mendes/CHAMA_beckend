@@ -21,14 +21,16 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /**
  * Valida a exposição da especificação OpenAPI 3 / Swagger UI (incluindo proxy HTTPS via
- * server.forward-headers-strategy=framework) e a configuração global de CORS via FRONTEND_URL.
+ * server.forward-headers-strategy=framework) e a união global de CORS entre FRONTEND_URL e
+ * CORS_ALLOWED_ORIGINS.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @TestPropertySource(
 		properties = {
-			"FRONTEND_URL=https://projeto-chama.vercel.app/, http://localhost:5173"
+			"FRONTEND_URL=https://projeto-chama.vercel.app/",
+			"CORS_ALLOWED_ORIGINS=http://localhost:5173/, https://projeto-chama.vercel.app"
 		})
 class OpenApiDocumentationIntegrationTest {
 
@@ -124,6 +126,7 @@ class OpenApiDocumentationIntegrationTest {
 						604800,
 						12,
 						List.of("*"),
+						List.of(),
 						10,
 						"");
 		AppSecurityProperties wildcardSubdomain =
@@ -136,6 +139,20 @@ class OpenApiDocumentationIntegrationTest {
 						604800,
 						12,
 						List.of("https://*.vercel.app"),
+						List.of(),
+						10,
+						"");
+		AppSecurityProperties wildcardAdditional =
+				new AppSecurityProperties(
+						"jwt-secret-test-value-with-at-least-32-chars",
+						"enc-secret-test-value-with-at-least-32-chars",
+						"pep-secret-test-value-with-at-least-32-chars",
+						"chama-backend",
+						900,
+						604800,
+						12,
+						List.of("https://projeto-chama.vercel.app"),
+						List.of("http://localhost:5173", "*"),
 						10,
 						"");
 		AppSecurityProperties explicitOrigin =
@@ -147,12 +164,18 @@ class OpenApiDocumentationIntegrationTest {
 						900,
 						604800,
 						12,
-						List.of("https://projeto-chama.vercel.app"),
+						List.of("https://projeto-chama.vercel.app/"),
+						List.of("http://localhost:5173/", "https://projeto-chama.vercel.app"),
 						10,
 						"");
 
 		assertFalse(wildcardExact.isCorsExplicitOriginsOnly());
 		assertFalse(wildcardSubdomain.isCorsExplicitOriginsOnly());
+		assertFalse(wildcardAdditional.isCorsExplicitOriginsOnly());
 		assertTrue(explicitOrigin.isCorsExplicitOriginsOnly());
+		assertTrue(
+				explicitOrigin
+						.normalizedCorsAllowedOrigins()
+						.equals(List.of("https://projeto-chama.vercel.app", "http://localhost:5173")));
 	}
 }

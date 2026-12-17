@@ -33,4 +33,13 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("SELECT u FROM User u WHERE u.id = :id AND u.isActive = true AND u.deletedAt IS NULL")
 	Optional<User> findActiveByIdForUpdate(@Param("id") UUID id);
+
+	/**
+	 * Busca usuário ativo por e-mail (case-insensitive) com lock pessimista (SELECT ... FOR UPDATE)
+	 * para serializar promoções e vínculos administrativos sem condição de corrida.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query(
+			"SELECT u FROM User u WHERE LOWER(u.email) = LOWER(:email) AND u.isActive = true AND u.deletedAt IS NULL")
+	Optional<User> findActiveByEmailIgnoreCaseForUpdate(@Param("email") String email);
 }

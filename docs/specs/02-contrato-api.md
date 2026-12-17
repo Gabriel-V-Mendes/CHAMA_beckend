@@ -119,7 +119,7 @@
 ### Endpoints Administrativos e Colaboradores Oficiais do Repositório (V9)
 - `POST /api/v1/admin/collaborators/activate` (`201 Created`, público com rate limit + token `COLLABORATOR_BOOTSTRAP_TOKEN` validado em tempo constante) — Ativa a conta `ADMIN` (com `is_repo_collaborator = true`) estritamente para um colaborador registrado na allowlist `repository_collaborators` (`Gabriel-V-Mendes`, `Montews`, `akaMaverick`, `Galmreis`). Usuários fora da allowlist recebem `403 NOT_REPOSITORY_COLLABORATOR`.
 - `GET /api/v1/admin/collaborators` (`200 OK`, `ADMIN`) — Lista os colaboradores oficiais registrados no repositório e o status de ativação de cada conta.
-- `POST /api/v1/admin/collaborators/{github_username}/link-user` (`200 OK`, `ADMIN` com `is_repo_collaborator = true`) — Promove e vincula uma conta já cadastrada a `ADMIN` exclusivamente para um colaborador oficial da allowlist ainda não ativado.
+- `POST /api/v1/admin/collaborators/{github_username}/link-user` (`200 OK`, `ADMIN` com `is_repo_collaborator = true`) — Promove e vincula uma conta já cadastrada (informando exatamente um identificador: `{ "user_id" }` ou `{ "email" }`) a `ADMIN` exclusivamente para um colaborador oficial da allowlist ainda não ativado.
 - `GET /api/v1/users` (`200 OK`, `ADMIN`, paginado, filtro opcional `?role=student|partner|admin`) — Lista usuários ativos da plataforma sem expor credenciais.
 
 ## 3. Paginação Padrão (Listagens)

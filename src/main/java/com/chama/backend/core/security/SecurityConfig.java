@@ -257,8 +257,8 @@ public class SecurityConfig {
 	}
 
 	/**
-	 * Restringe CORS apenas às origens explícitas configuradas em FRONTEND_URL (múltiplas origens
-	 * separadas por vírgula; fallback legado: CORS_ALLOWED_ORIGINS).
+	 * Restringe CORS apenas às origens explícitas resultantes da união entre FRONTEND_URL e
+	 * CORS_ALLOWED_ORIGINS (ambas aceitam múltiplas origens separadas por vírgula).
 	 */
 	@Bean
 	public CorsConfigurationSource corsConfigurationSource() {

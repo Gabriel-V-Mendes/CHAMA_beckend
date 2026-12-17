@@ -184,11 +184,7 @@ public class RepositoryCollaboratorAdminService {
 					"Este colaborador já possui uma conta administrativa vinculada.");
 		}
 
-		User target =
-				userRepository
-						.findActiveByIdForUpdate(request.userId())
-						.orElseThrow(
-								() -> AppException.notFound("USER_NOT_FOUND", "Usuário não encontrado."));
+		User target = resolveTargetUserForUpdate(request);
 
 		if (target.isRepoCollaborator()) {
 			throw AppException.conflict(
@@ -252,6 +248,25 @@ public class RepositoryCollaboratorAdminService {
 										u.isActive(),
 										u.getXpTotal(),
 										u.getCreatedAt())));
+	}
+
+	private User resolveTargetUserForUpdate(LinkCollaboratorUserRequest request) {
+		if (request.userId() != null && request.email() != null) {
+			throw AppException.unprocessable(
+					"AMBIGUOUS_LINK_TARGET", "Informe apenas um identificador: user_id ou email.");
+		}
+		if (request.userId() != null) {
+			return userRepository
+					.findActiveByIdForUpdate(request.userId())
+					.orElseThrow(() -> AppException.notFound("USER_NOT_FOUND", "Usuário não encontrado."));
+		}
+		if (request.email() != null) {
+			return userRepository
+					.findActiveByEmailIgnoreCaseForUpdate(request.email())
+					.orElseThrow(() -> AppException.notFound("USER_NOT_FOUND", "Usuário não encontrado."));
+		}
+		throw AppException.unprocessable(
+				"INVALID_LINK_TARGET", "Informe exatamente um identificador: user_id ou email.");
 	}
 
 	private void verifyBootstrapToken(String providedToken) {
